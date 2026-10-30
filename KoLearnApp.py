@@ -137,7 +137,6 @@ class BulkAddDialog(QDialog):
       if not line:
         continue
 
-      # Try different separators: comma, tab, hyphen surrounded by spaces
       parts = None
       for sep in [",", "\t", " - ", " – "]:
         if sep in line:
@@ -198,7 +197,6 @@ class DeleteDialog(QDialog):
     title.setStyleSheet("font-size: 16px; font-weight: bold;")
     layout.addWidget(title)
 
-    # Section 1: Delete Specific Word
     single_group = QGroupBox("Delete a Specific Word")
     single_layout = QVBoxLayout(single_group)
 
@@ -213,7 +211,6 @@ class DeleteDialog(QDialog):
 
     layout.addWidget(single_group)
 
-    # Section 2: Delete All Entries
     all_group = QGroupBox("Delete All Entries")
     all_layout = QVBoxLayout(all_group)
 
@@ -290,7 +287,7 @@ class KeyboardGraphicWidget(QWidget):
   def __init__(self, parent=None, is_dark_mode=False):
     super().__init__(parent)
     self.is_dark_mode = is_dark_mode
-    self.lang_id = 0x0409  # Default US English
+    self.lang_id = 0x0409
     self.setMinimumHeight(150)
 
   def set_language(self, lang_id):
@@ -320,29 +317,27 @@ class KeyboardGraphicWidget(QWidget):
 
     painter.fillRect(self.rect(), bg_color)
 
-    # Determine keyboard layout based on language ID
-    if self.lang_id == 0x0407:  # German
+    if self.lang_id == 0x0407:
       row2 = ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"]
       row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"]
       row4 = ["Y", "X", "C", "V", "B", "N", "M"]
       layout_name = "German (QWERTZ Layout)"
-    elif self.lang_id == 0x040C:  # French
+    elif self.lang_id == 0x040C:
       row2 = ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"]
       row3 = ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"]
       row4 = ["W", "X", "C", "V", "B", "N"]
       layout_name = "French (AZERTY Layout)"
-    elif self.lang_id == 0x0412:  # Korean (2-Beolsik Layout with Hangul characters)
+    elif self.lang_id == 0x0412:
       row2 = ["ㅂ", "ㅈ", "ㄷ", "ㄱ", "ㅅ", "ㅛ", "ㅕ", "ㅑ", "ㅐ", "ㅔ"]
       row3 = ["ㅁ", "ㄴ", "ㅇ", "ㄹ", "ㅎ", "ㅗ", "ㅓ", "ㅏ", "ㅣ"]
       row4 = ["ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅠ", "ㅜ", "ㅡ"]
       layout_name = "Korean (2-Beolsik Hangul Layout)"
-    else:  # US / English / Default
+    else:
       row2 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]
       row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"]
       row4 = ["Z", "X", "C", "V", "B", "N", "M"]
       layout_name = "English (QWERTY Layout)"
 
-    # Title indicator
     painter.setPen(title_color)
     painter.setFont(QFont("Arial", 10, QFont.Weight.Bold))
     painter.drawText(
@@ -366,12 +361,10 @@ class KeyboardGraphicWidget(QWidget):
         x = start_x + c_idx * (key_w + spacing)
         rect = QRect(x, y, key_w, key_h)
 
-        # Draw keycap background
         painter.setBrush(key_bg)
         painter.setPen(key_border)
         painter.drawRoundedRect(rect, 4, 4)
 
-        # Draw key text
         painter.setPen(text_color)
         painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, key)
 
@@ -385,14 +378,12 @@ class VocabApp(QWidget):
     self.load_quiz_question()
 
   def init_db(self):
-    # Requirements 8 & 9: Create 'data' folder relative to execution path if missing
     data_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "data"
     )
     if not os.path.exists(data_dir):
       os.makedirs(data_dir)
 
-    # Requirements 5 & 6: SQLite3 library and 'vocab.db' database name
     self.db_path = os.path.join(data_dir, "vocab.db")
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
@@ -416,7 +407,6 @@ class VocabApp(QWidget):
     main_layout.setContentsMargins(25, 25, 25, 25)
     main_layout.setSpacing(15)
 
-    # Top Bar (Title & Theme Switcher Icon)
     top_layout = QHBoxLayout()
     title_label = QLabel("KoLearn")
     title_label.setStyleSheet("font-size: 20px; font-weight: bold;")
@@ -424,19 +414,28 @@ class VocabApp(QWidget):
 
     top_layout.addStretch()
 
-    # Requirement 1: Moon/Sun icon toggle button
+    # Fixed rendering and styling for theme toggle button to prevent clipping
     self.theme_btn = QPushButton("🌙")
     self.theme_btn.setToolTip("Switch to Dark Mode")
     self.theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.theme_btn.setFixedSize(40, 40)
     self.theme_btn.setStyleSheet(
-        "font-size: 18px; border-radius: 20px; border: 1px solid #ced4da;"
+        "QPushButton {"
+        "  font-size: 18px;"
+        "  border-radius: 20px;"
+        "  border: 1px solid #ced4da;"
+        "  background-color: transparent;"
+        "  padding: 0px;"
+        "  text-align: center;"
+        "}"
+        "QPushButton:hover {"
+        "  background-color: rgba(128, 128, 128, 40);"
+        "}"
     )
     self.theme_btn.clicked.connect(self.toggle_theme)
     top_layout.addWidget(self.theme_btn)
     main_layout.addLayout(top_layout)
 
-    # Action Buttons Bar
     action_layout = QHBoxLayout()
 
     self.open_add_btn = QPushButton("add new word")
@@ -451,12 +450,10 @@ class VocabApp(QWidget):
     self.open_delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.open_delete_btn.clicked.connect(self.open_delete_window)
 
-    # Requirement 12: "show words" button to display table
     self.show_words_btn = QPushButton("show words")
     self.show_words_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.show_words_btn.clicked.connect(self.show_words_view)
 
-    # Requirement 13: Button to toggle quiz mode between "4-Words" and "free text"
     self.mode_btn = QPushButton("Mode: 4-Words")
     self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.mode_btn.clicked.connect(self.toggle_quiz_mode)
@@ -468,11 +465,9 @@ class VocabApp(QWidget):
     action_layout.addWidget(self.mode_btn)
     main_layout.addLayout(action_layout)
 
-    # Central Stacked Widget (Page 0: Quiz View, Page 1: Table View)
     self.stack = QStackedWidget()
     main_layout.addWidget(self.stack)
 
-    # --- Page 0: Quiz View ---
     self.quiz_page = QWidget()
     quiz_layout = QVBoxLayout(self.quiz_page)
     quiz_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -483,7 +478,6 @@ class VocabApp(QWidget):
     self.prompt_label.setStyleSheet("font-size: 24px; font-weight: bold;")
     quiz_layout.addWidget(self.prompt_label)
 
-    # Sub-container for 4-Words buttons layout
     self.choices_widget = QWidget()
     self.choices_layout = QGridLayout(self.choices_widget)
     self.choice_buttons = []
@@ -497,7 +491,6 @@ class VocabApp(QWidget):
       self.choices_layout.addWidget(btn, i // 2, i % 2)
     quiz_layout.addWidget(self.choices_widget)
 
-    # Sub-container for Free Text layout
     self.free_text_widget = QWidget()
     free_text_layout = QHBoxLayout(self.free_text_widget)
     self.free_input = QLineEdit()
@@ -515,12 +508,10 @@ class VocabApp(QWidget):
     free_text_layout.addWidget(self.submit_btn)
     quiz_layout.addWidget(self.free_text_widget)
 
-    # Back to Quiz button (visible when viewing table)
     self.back_quiz_btn = QPushButton("Back to Quiz")
     self.back_quiz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.back_quiz_btn.clicked.connect(self.show_quiz_view)
 
-    # --- Page 1: Table View ---
     self.table_page = QWidget()
     table_layout = QVBoxLayout(self.table_page)
     self.table = QTableWidget()
@@ -532,15 +523,13 @@ class VocabApp(QWidget):
     table_layout.addWidget(self.table)
     table_layout.addWidget(self.back_quiz_btn)
 
-    self.stack.addWidget(self.quiz_page)  # Index 0
-    self.stack.addWidget(self.table_page)  # Index 1
+    self.stack.addWidget(self.quiz_page)
+    self.stack.addWidget(self.table_page)
 
-    # Keyboard graphic widget displayed at the bottom, below quiz
     self.kb_graphic_widget = KeyboardGraphicWidget(self)
     self.kb_graphic_widget.hide()
     main_layout.addWidget(self.kb_graphic_widget)
 
-    # Button in the bottom right corner of the screen
     bottom_layout = QHBoxLayout()
     bottom_layout.addStretch()
     self.kb_toggle_btn = QPushButton("Keyboard Layout Graphic")
@@ -550,21 +539,17 @@ class VocabApp(QWidget):
     bottom_layout.addWidget(self.kb_toggle_btn)
     main_layout.addLayout(bottom_layout)
 
-    # Timer for live tracking of keyboard layout via ctypes
     self.kb_timer = QTimer(self)
     self.kb_timer.setInterval(1000)
     self.kb_timer.timeout.connect(self.update_keyboard_layout_info)
 
-    # Default State Settings (Requirement 13: Automatically start with "4-Words")
     self.current_mode = "4-Words"
     self.free_text_widget.hide()
 
-    # Default Theme State (Light Mode)
     self.is_dark_mode = False
     self.apply_theme()
 
   def toggle_keyboard_layout_display(self, checked):
-    """Toggles keyboard graphic display using ctypes."""
     if checked:
       self.kb_graphic_widget.show()
       self.update_keyboard_layout_info()
@@ -574,7 +559,6 @@ class VocabApp(QWidget):
       self.kb_graphic_widget.hide()
 
   def update_keyboard_layout_info(self):
-    """Retrieves active keyboard language layout via ctypes."""
     if not self.kb_toggle_btn.isChecked():
       return
     lang_id = self.get_active_language_id_ctypes()
@@ -591,10 +575,9 @@ class VocabApp(QWidget):
       except Exception:
         return 0x0409
     else:
-      return 0x0409  # Default fallback for non-Windows platforms
+      return 0x0409
 
   def toggle_quiz_mode(self):
-    """Switch between '4-Words' and 'free text' modes."""
     if self.current_mode == "4-Words":
       self.current_mode = "free text"
       self.mode_btn.setText("Mode: Free Text")
@@ -608,7 +591,6 @@ class VocabApp(QWidget):
     self.load_quiz_question()
 
   def load_quiz_question(self):
-    """Loads a random question from the database based on active mode."""
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
     cursor.execute("SELECT word, translation FROM vocabulary")
@@ -639,9 +621,7 @@ class VocabApp(QWidget):
       self.free_text_widget.hide()
       self.prompt_label.setText(f"Translate: {word}")
 
-      incorrects = [
-          t for w, t in self.all_vocab if t != translation
-      ]  # noqa: E741
+      incorrects = [t for w, t in self.all_vocab if t != translation]
       sampled_incorrects = random.sample(
           incorrects, min(3, len(incorrects))
       )
@@ -681,7 +661,6 @@ class VocabApp(QWidget):
       self.free_input.setFocus()
 
   def check_4_words_answer(self, clicked_btn):
-    """Checks answer for 4-Words and colors button green/red."""
     correct_translation = self.current_target[1]
     chosen_text = clicked_btn.text()
 
@@ -708,7 +687,6 @@ class VocabApp(QWidget):
     QTimer.singleShot(1200, self.load_quiz_question)
 
   def check_free_text_answer(self):
-    """Checks answer for free text and colors QLineEdit green/red."""
     if not self.all_vocab:
       return
 
@@ -736,7 +714,6 @@ class VocabApp(QWidget):
     QTimer.singleShot(1500, self.load_quiz_question)
 
   def show_words_view(self):
-    """Displays the database entries in the table view."""
     self.table.setRowCount(0)
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
@@ -752,7 +729,6 @@ class VocabApp(QWidget):
     self.stack.setCurrentIndex(1)
 
   def show_quiz_view(self):
-    """Switches back to the quiz view."""
     self.load_quiz_question()
     self.stack.setCurrentIndex(0)
 
