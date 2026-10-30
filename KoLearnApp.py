@@ -21,6 +21,7 @@ from PyQt6.QtWidgets import (
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
+    QTextEdit,
     QVBoxLayout,
     QWidget,
 )
@@ -78,6 +79,102 @@ class AddWordDialog(QDialog):
     conn.commit()
     conn.close()
 
+    self.accept()
+
+
+class BulkAddDialog(QDialog):
+  """Secondary window to add multiple vocabulary words in bulk."""
+
+  def __init__(self, db_path, parent=None):
+    super().__init__(parent)
+    self.db_path = db_path
+    self.init_ui()
+
+  def init_ui(self):
+    self.setWindowTitle("Bulk Add Vocabulary")
+    self.resize(480, 380)
+
+    layout = QVBoxLayout(self)
+    layout.setContentsMargins(20, 20, 20, 20)
+    layout.setSpacing(12)
+
+    title = QLabel("Bulk Add Words")
+    title.setStyleSheet("font-size: 16px; font-weight: bold;")
+    layout.addWidget(title)
+
+    instructions = QLabel(
+        "Enter word and translation pairs, one per line.\n"
+        "Supported formats: word,translation  OR  word - translation  OR  "
+        "word\ttranslation"
+    )
+    instructions.setStyleSheet("font-size: 12px; color: gray;")
+    layout.addWidget(instructions)
+
+    self.text_edit = QTextEdit()
+    self.text_edit.setPlaceholderText(
+        "apple, apfel\nhouse - haus\ndog\tHund\ncat, katze"
+    )
+    layout.addWidget(self.text_edit)
+
+    self.save_btn = QPushButton("Save Bulk Words")
+    self.save_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.save_btn.clicked.connect(self.save_bulk_words)
+    layout.addWidget(self.save_btn)
+
+  def save_bulk_words(self):
+    text = self.text_edit.toPlainText().strip()
+    if not text:
+      QMessageBox.warning(
+          self, "Warning", "Please enter some vocabulary entries."
+      )
+      return
+
+    lines = text.split("\n")
+    entries_to_insert = []
+
+    for line in lines:
+      line = line.strip()
+      if not line:
+        continue
+
+      # Try different separators: comma, tab, hyphen surrounded by spaces
+      parts = None
+      for sep in [",", "\t", " - ", " – "]:
+        if sep in line:
+          parts = line.split(sep, 1)
+          break
+      if not parts and "-" in line:
+        parts = line.split("-", 1)
+
+      if parts and len(parts) == 2:
+        word = parts[0].strip()
+        translation = parts[1].strip()
+        if word and translation:
+          entries_to_insert.append((word, translation))
+
+    if not entries_to_insert:
+      QMessageBox.warning(
+          self,
+          "Warning",
+          "No valid word pairs found. Please check your format (e.g."
+          " word,translation).",
+      )
+      return
+
+    conn = sqlite3.connect(self.db_path)
+    cursor = conn.cursor()
+    cursor.executemany(
+        "INSERT INTO vocabulary (word, translation) VALUES (?, ?)",
+        entries_to_insert,
+    )
+    conn.commit()
+    conn.close()
+
+    QMessageBox.information(
+        self,
+        "Success",
+        f"Successfully added {len(entries_to_insert)} new words in bulk!",
+    )
     self.accept()
 
 
@@ -312,8 +409,8 @@ class VocabApp(QWidget):
     conn.close()
 
   def init_ui(self):
-    self.setWindowTitle("Vocabulary Manager & Quiz")
-    self.resize(750, 620)
+    self.setWindowTitle("KoLearn")
+    self.resize(780, 620)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -321,7 +418,7 @@ class VocabApp(QWidget):
 
     # Top Bar (Title & Theme Switcher Icon)
     top_layout = QHBoxLayout()
-    title_label = QLabel("Vocabulary Manager")
+    title_label = QLabel("KoLearn")
     title_label.setStyleSheet("font-size: 20px; font-weight: bold;")
     top_layout.addWidget(title_label)
 
@@ -346,6 +443,10 @@ class VocabApp(QWidget):
     self.open_add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.open_add_btn.clicked.connect(self.open_add_window)
 
+    self.open_bulk_btn = QPushButton("bulk add words")
+    self.open_bulk_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.open_bulk_btn.clicked.connect(self.open_bulk_add_window)
+
     self.open_delete_btn = QPushButton("Delete Options")
     self.open_delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.open_delete_btn.clicked.connect(self.open_delete_window)
@@ -361,6 +462,7 @@ class VocabApp(QWidget):
     self.mode_btn.clicked.connect(self.toggle_quiz_mode)
 
     action_layout.addWidget(self.open_add_btn)
+    action_layout.addWidget(self.open_bulk_btn)
     action_layout.addWidget(self.open_delete_btn)
     action_layout.addWidget(self.show_words_btn)
     action_layout.addWidget(self.mode_btn)
@@ -515,7 +617,8 @@ class VocabApp(QWidget):
 
     if not self.all_vocab:
       self.prompt_label.setText(
-          "No vocabulary found!\nPlease click 'add new word' to add entries."
+          "No vocabulary found!\nPlease click 'add new word' or 'bulk add"
+          " words'."
       )
       self.choices_widget.hide()
       self.free_text_widget.hide()
@@ -658,6 +761,11 @@ class VocabApp(QWidget):
     if dialog.exec():
       self.load_quiz_question()
 
+  def open_bulk_add_window(self):
+    dialog = BulkAddDialog(self.db_path, self)
+    if dialog.exec():
+      self.load_quiz_question()
+
   def open_delete_window(self):
     dialog = DeleteDialog(self.db_path, self)
     if dialog.exec():
@@ -692,14 +800,14 @@ class VocabApp(QWidget):
                     left: 10px;
                     padding: 0 3px;
                 }
-                QLineEdit, QComboBox {
+                QLineEdit, QComboBox, QTextEdit {
                     background-color: #2d2d2d;
                     color: #d4d4d4;
                     border: 1px solid #3f3f3f;
                     padding: 8px 12px;
                     border-radius: 6px;
                 }
-                QLineEdit:focus, QComboBox:focus {
+                QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
                     border: 1px solid #007acc;
                 }
                 QPushButton {
@@ -749,14 +857,14 @@ class VocabApp(QWidget):
                     left: 10px;
                     padding: 0 3px;
                 }
-                QLineEdit, QComboBox {
+                QLineEdit, QComboBox, QTextEdit {
                     background-color: #ffffff;
                     color: #212529;
                     border: 1px solid #ced4da;
                     padding: 8px 12px;
                     border-radius: 6px;
                 }
-                QLineEdit:focus, QComboBox:focus {
+                QLineEdit:focus, QComboBox:focus, QTextEdit:focus {
                     border: 1px solid #0071e3;
                 }
                 QPushButton {
