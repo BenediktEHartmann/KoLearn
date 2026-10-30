@@ -378,12 +378,19 @@ class VocabApp(QWidget):
     self.load_quiz_question()
 
   def init_db(self):
-    data_dir = os.path.join(
-        os.path.dirname(os.path.abspath(__file__)), "data"
-    )
+    """Initializes the SQLite database inside the './data' relative to the .exe or script."""
+    # Check if the application is run as a compiled executable (.exe)
+    if getattr(sys, "frozen", False):
+      base_path = os.path.dirname(sys.executable)
+    else:
+      base_path = os.path.dirname(os.path.abspath(__file__))
+
+    # Requirements 8 & 9: Create 'data' folder relative to the executable path
+    data_dir = os.path.join(base_path, "data")
     if not os.path.exists(data_dir):
       os.makedirs(data_dir)
 
+    # Requirements 5 & 6: SQLite3 library and 'vocab.db' database name
     self.db_path = os.path.join(data_dir, "vocab.db")
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
@@ -398,7 +405,6 @@ class VocabApp(QWidget):
     )
     conn.commit()
     conn.close()
-
   def init_ui(self):
     self.setWindowTitle("KoLearn")
     self.resize(780, 620)
