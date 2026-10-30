@@ -4,7 +4,8 @@ import platform
 import random
 import sqlite3
 import sys
-from PyQt6.QtCore import Qt, QTimer
+from PyQt6.QtCore import Qt, QRect, QTimer
+from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
@@ -186,6 +187,93 @@ class DeleteDialog(QDialog):
       self.accept()
 
 
+class KeyboardGraphicWidget(QWidget):
+  """Custom graphical widget displaying keyboard key assignments."""
+
+  def __init__(self, parent=None, is_dark_mode=False):
+    super().__init__(parent)
+    self.is_dark_mode = is_dark_mode
+    self.lang_id = 0x0409  # Default US English
+    self.setMinimumHeight(150)
+
+  def set_language(self, lang_id):
+    self.lang_id = lang_id
+    self.update()
+
+  def set_dark_mode(self, is_dark):
+    self.is_dark_mode = is_dark
+    self.update()
+
+  def paintEvent(self, event):
+    painter = QPainter(self)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+
+    if self.is_dark_mode:
+      bg_color = QColor("#252526")
+      key_bg = QColor("#2d2d2d")
+      key_border = QColor("#3f3f3f")
+      text_color = QColor("#d4d4d4")
+      title_color = QColor("#007acc")
+    else:
+      bg_color = QColor("#f8f9fa")
+      key_bg = QColor("#ffffff")
+      key_border = QColor("#ced4da")
+      text_color = QColor("#212529")
+      title_color = QColor("#0071e3")
+
+    painter.fillRect(self.rect(), bg_color)
+
+    # Determine keyboard layout based on language ID (QWERTZ for German, AZERTY for French, QWERTY for others)
+    if self.lang_id == 0x0407:  # German
+      row2 = ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"]
+      row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"]
+      row4 = ["Y", "X", "C", "V", "B", "N", "M"]
+      layout_name = "German (QWERTZ Layout)"
+    elif self.lang_id == 0x040C:  # French
+      row2 = ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"]
+      row3 = ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"]
+      row4 = ["W", "X", "C", "V", "B", "N"]
+      layout_name = "French (AZERTY Layout)"
+    else:  # US / English / Default
+      row2 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]
+      row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"]
+      row4 = ["Z", "X", "C", "V", "B", "N", "M"]
+      layout_name = "English (QWERTY Layout)"
+
+    # Title indicator
+    painter.setPen(title_color)
+    painter.setFont(QFont("Arial", 10, QFont.Weight.Bold))
+    painter.drawText(
+        10, 18, f"Active Keyboard Key Assignment: {layout_name}"
+    )
+
+    rows = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], row2, row3, row4]
+
+    start_y = 30
+    key_w, key_h = 32, 28
+    spacing = 4
+
+    painter.setFont(QFont("Arial", 9, QFont.Weight.Bold))
+
+    for r_idx, row in enumerate(rows):
+      row_w = len(row) * (key_w + spacing)
+      start_x = (self.width() - row_w) // 2
+      y = start_y + r_idx * (key_h + spacing)
+
+      for c_idx, key in enumerate(row):
+        x = start_x + c_idx * (key_w + spacing)
+        rect = QRect(x, y, key_w, key_h)
+
+        # Draw keycap background
+        painter.setBrush(key_bg)
+        painter.setPen(key_border)
+        painter.drawRoundedRect(rect, 4, 4)
+
+        # Draw key text
+        painter.setPen(text_color)
+        painter.drawText(rect, Qt.AlignmentFlag.AlignCenter, key)
+
+
 class VocabApp(QWidget):
 
   def __init__(self):
@@ -220,7 +308,7 @@ class VocabApp(QWidget):
 
   def init_ui(self):
     self.setWindowTitle("Vocabulary Manager & Quiz")
-    self.resize(750, 600)
+    self.resize(750, 620)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -340,19 +428,15 @@ class VocabApp(QWidget):
     self.stack.addWidget(self.quiz_page)  # Index 0
     self.stack.addWidget(self.table_page)  # Index 1
 
-    # Requirement 15: Keyboard layout display at the bottom of the program, below the current quiz
-    self.kb_layout_label = QLabel("")
-    self.kb_layout_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    self.kb_layout_label.setStyleSheet(
-        "font-size: 13px; font-weight: bold; color: #007acc; padding: 4px;"
-    )
-    self.kb_layout_label.hide()
-    main_layout.addWidget(self.kb_layout_label)
+    # Requirements 14 & 15: Keyboard graphic widget displayed at the bottom, below quiz
+    self.kb_graphic_widget = KeyboardGraphicWidget(self)
+    self.kb_graphic_widget.hide()
+    main_layout.addWidget(self.kb_graphic_widget)
 
-    # Requirement 16: Button to activate this added in the bottom right corner of the screen
+    # Requirement 16: Button in the bottom right corner of the screen
     bottom_layout = QHBoxLayout()
     bottom_layout.addStretch()
-    self.kb_toggle_btn = QPushButton("Keyboard Layout")
+    self.kb_toggle_btn = QPushButton("Keyboard Layout Graphic")
     self.kb_toggle_btn.setCheckable(True)
     self.kb_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.kb_toggle_btn.clicked.connect(self.toggle_keyboard_layout_display)
@@ -373,52 +457,34 @@ class VocabApp(QWidget):
     self.apply_theme()
 
   def toggle_keyboard_layout_display(self, checked):
-    """Requirements 14, 15, 16: Toggles keyboard layout display using ctypes."""
+    """Requirements 14, 15, 16: Toggles keyboard graphic display using ctypes."""
     if checked:
-      self.kb_layout_label.show()
+      self.kb_graphic_widget.show()
       self.update_keyboard_layout_info()
       self.kb_timer.start()
     else:
       self.kb_timer.stop()
-      self.kb_layout_label.hide()
+      self.kb_graphic_widget.hide()
 
   def update_keyboard_layout_info(self):
-    """Requirement 14: Retrieves active keyboard language layout using ctypes."""
+    """Requirement 14: Retrieves active keyboard language layout via ctypes."""
     if not self.kb_toggle_btn.isChecked():
       return
-    layout_text = self.get_active_keyboard_layout_ctypes()
-    self.kb_layout_label.setText(layout_text)
+    lang_id = self.get_active_language_id_ctypes()
+    self.kb_graphic_widget.set_language(lang_id)
 
-  def get_active_keyboard_layout_ctypes(self):
+  def get_active_language_id_ctypes(self):
     if platform.system() == "Windows":
       try:
         user32 = ctypes.windll.user32
         hwnd = user32.GetForegroundWindow()
         thread_id = user32.GetWindowThreadProcessId(hwnd, 0)
         hkl = user32.GetKeyboardLayout(thread_id)
-        lang_id = hkl & 0xFFFF
-
-        buf = ctypes.create_unicode_buffer(9)
-        user32.GetKeyboardLayoutNameW(buf)
-        klid = buf.value
-
-        lang_map = {
-            0x0407: "German (Germany)",
-            0x0409: "English (United States)",
-            0x0809: "English (United Kingdom)",
-            0x040c: "French (France)",
-            0x040a: "Spanish (Spain)",
-            0x0410: "Italian (Italy)",
-        }
-        lang_name = lang_map.get(lang_id, f"Language ID: 0x{lang_id:04x}")
-        return f"Active Keyboard Layout: {lang_name} [KLID: {klid}]"
-      except Exception as e:
-        return f"ctypes layout error: {e}"
+        return hkl & 0xFFFF
+      except Exception:
+        return 0x0409
     else:
-      return (
-          "Keyboard Layout via ctypes (Active / Non-Windows fallback"
-          " simulation)"
-      )
+      return 0x0409  # Default fallback for non-Windows platforms
 
   def toggle_quiz_mode(self):
     """Requirement 13: Switch between '4-Words' and 'free text' modes."""
@@ -595,6 +661,7 @@ class VocabApp(QWidget):
   def toggle_theme(self):
     self.is_dark_mode = not self.is_dark_mode
     self.apply_theme()
+    self.kb_graphic_widget.set_dark_mode(self.is_dark_mode)
     if self.stack.currentIndex() == 0:
       self.load_quiz_question()
 
