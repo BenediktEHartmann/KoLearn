@@ -1,11 +1,13 @@
 import os
+import random
 import sqlite3
 import sys
-from PyQt6.QtCore import Qt
+from PyQt6.QtCore import Qt, QTimer
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
     QDialog,
+    QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
@@ -13,6 +15,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -187,15 +190,17 @@ class VocabApp(QWidget):
     super().__init__()
     self.init_db()
     self.init_ui()
-    self.load_vocab()
+    self.load_quiz_question()
 
   def init_db(self):
+    # Requirements 8 & 9: Create 'data' folder relative to execution path if missing
     data_dir = os.path.join(
         os.path.dirname(os.path.abspath(__file__)), "data"
     )
     if not os.path.exists(data_dir):
       os.makedirs(data_dir)
 
+    # Requirements 5 & 6: SQLite3 library and 'vocab.db' database name
     self.db_path = os.path.join(data_dir, "vocab.db")
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
@@ -212,8 +217,8 @@ class VocabApp(QWidget):
     conn.close()
 
   def init_ui(self):
-    self.setWindowTitle("Vocabulary Manager")
-    self.resize(700, 500)
+    self.setWindowTitle("KoLearn")
+    self.resize(750, 550)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -221,7 +226,7 @@ class VocabApp(QWidget):
 
     # Top Bar (Title & Theme Switcher Icon)
     top_layout = QHBoxLayout()
-    title_label = QLabel("Vocabulary Manager")
+    title_label = QLabel("KoLearn")
     title_label.setStyleSheet("font-size: 20px; font-weight: bold;")
     top_layout.addWidget(title_label)
 
@@ -239,7 +244,7 @@ class VocabApp(QWidget):
     top_layout.addWidget(self.theme_btn)
     main_layout.addLayout(top_layout)
 
-    # Action Buttons Layout (Requirement 2 & Requirement 3)
+    # Action Buttons Bar
     action_layout = QHBoxLayout()
 
     self.open_add_btn = QPushButton("add new word")
@@ -250,24 +255,251 @@ class VocabApp(QWidget):
     self.open_delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.open_delete_btn.clicked.connect(self.open_delete_window)
 
+    # Requirement 12: "show words" button to display table
+    self.show_words_btn = QPushButton("show words")
+    self.show_words_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.show_words_btn.clicked.connect(self.show_words_view)
+
+    # Requirement 13: Button to toggle quiz mode between "4-Words" and "free text"
+    self.mode_btn = QPushButton("Mode: 4-Words")
+    self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.mode_btn.clicked.connect(self.toggle_quiz_mode)
+
     action_layout.addWidget(self.open_add_btn)
     action_layout.addWidget(self.open_delete_btn)
+    action_layout.addWidget(self.show_words_btn)
+    action_layout.addWidget(self.mode_btn)
     main_layout.addLayout(action_layout)
 
-    # Vocabulary Table View
+    # Central Stacked Widget (Page 0: Quiz View, Page 1: Table View)
+    self.stack = QStackedWidget()
+    main_layout.addWidget(self.stack)
+
+    # --- Page 0: Quiz View ---
+    self.quiz_page = QWidget()
+    quiz_layout = QVBoxLayout(self.quiz_page)
+    quiz_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    quiz_layout.setSpacing(20)
+
+    self.prompt_label = QLabel("Loading question...")
+    self.prompt_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    self.prompt_label.setStyleSheet("font-size: 24px; font-weight: bold;")
+    quiz_layout.addWidget(self.prompt_label)
+
+    # Sub-container for 4-Words buttons layout
+    self.choices_widget = QWidget()
+    self.choices_layout = QGridLayout(self.choices_widget)
+    self.choice_buttons = []
+    for i in range(4):
+      btn = QPushButton()
+      btn.setCursor(Qt.CursorShape.PointingHandCursor)
+      btn.setMinimumHeight(50)
+      btn.setStyleSheet("font-size: 16px;")
+      btn.clicked.connect(lambda checked, b=btn: self.check_4_words_answer(b))
+      self.choice_buttons.append(btn)
+      self.choices_layout.addWidget(btn, i // 2, i % 2)
+    quiz_layout.addWidget(self.choices_widget)
+
+    # Sub-container for Free Text layout
+    self.free_text_widget = QWidget()
+    free_text_layout = QHBoxLayout(self.free_text_widget)
+    self.free_input = QLineEdit()
+    self.free_input.setPlaceholderText("Type translation here...")
+    self.free_input.setMinimumHeight(45)
+    self.free_input.setStyleSheet("font-size: 16px; padding: 5px 10px;")
+    self.free_input.returnPressed.connect(self.check_free_text_answer)
+
+    self.submit_btn = QPushButton("Submit")
+    self.submit_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.submit_btn.setMinimumHeight(45)
+    self.submit_btn.clicked.connect(self.check_free_text_answer)
+
+    free_text_layout.addWidget(self.free_input)
+    free_text_layout.addWidget(self.submit_btn)
+    quiz_layout.addWidget(self.free_text_widget)
+
+    # Back to Quiz button (visible when viewing table)
+    self.back_quiz_btn = QPushButton("Back to Quiz")
+    self.back_quiz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.back_quiz_btn.clicked.connect(self.show_quiz_view)
+
+    # --- Page 1: Table View ---
+    self.table_page = QWidget()
+    table_layout = QVBoxLayout(self.table_page)
     self.table = QTableWidget()
     self.table.setColumnCount(2)
     self.table.setHorizontalHeaderLabels(["Word", "Translation"])
     self.table.horizontalHeader().setSectionResizeMode(
         QHeaderView.ResizeMode.Stretch
     )
-    main_layout.addWidget(self.table)
+    table_layout.addWidget(self.table)
+    table_layout.addWidget(self.back_quiz_btn)
+
+    self.stack.addWidget(self.quiz_page)  # Index 0
+    self.stack.addWidget(self.table_page)  # Index 1
+
+    # Default State Settings (Requirement 13: Automatically start with "4-Words")
+    self.current_mode = "4-Words"
+    self.free_text_widget.hide()
 
     # Default Theme State (Light Mode)
     self.is_dark_mode = False
     self.apply_theme()
 
-  def load_vocab(self):
+  def toggle_quiz_mode(self):
+    """Requirement 13: Switch between '4-Words' and 'free text' modes."""
+    if self.current_mode == "4-Words":
+      self.current_mode = "free text"
+      self.mode_btn.setText("Mode: Free Text")
+      self.choices_widget.hide()
+      self.free_text_widget.show()
+    else:
+      self.current_mode = "4-Words"
+      self.mode_btn.setText("Mode: 4-Words")
+      self.free_text_widget.hide()
+      self.choices_widget.show()
+    self.load_quiz_question()
+
+  def load_quiz_question(self):
+    """Loads a random question from the database based on active mode."""
+    conn = sqlite3.connect(self.db_path)
+    cursor = conn.cursor()
+    cursor.execute("SELECT word, translation FROM vocabulary")
+    self.all_vocab = cursor.fetchall()
+    conn.close()
+
+    if not self.all_vocab:
+      self.prompt_label.setText(
+          "No vocabulary found!\nPlease click 'add new word' to add entries."
+      )
+      self.choices_widget.hide()
+      self.free_text_widget.hide()
+      return
+
+    # Pick target word
+    self.current_target = random.choice(self.all_vocab)
+    word, translation = self.current_target
+
+    if self.current_mode == "4-Words":
+      if len(self.all_vocab) < 4:
+        self.prompt_label.setText(
+            "Please add at least 4 words\nto use 4-Words mode."
+        )
+        self.choices_widget.hide()
+        return
+
+      self.choices_widget.show()
+      self.free_text_widget.hide()
+      self.prompt_label.setText(f"Translate: {word}")
+
+      # Gather 1 correct and 3 incorrect translations
+      incorrects = [
+          t for w, t in self.all_vocab if t != translation
+      ]  # noqa: E741
+      sampled_incorrects = random.sample(
+          incorrects, min(3, len(incorrects))
+      )
+      choices = sampled_incorrects + [translation]
+      random.shuffle(choices)
+
+      for i, btn in enumerate(self.choice_buttons):
+        btn.setText(choices[i])
+        btn.setEnabled(True)
+        # Reset styling
+        if self.is_dark_mode:
+          btn.setStyleSheet(
+              "font-size: 16px; background-color: #2d2d2d; color: #d4d4d4;"
+              " border: 1px solid #3f3f3f; border-radius: 6px;"
+          )
+        else:
+          btn.setStyleSheet(
+              "font-size: 16px; background-color: #ffffff; color: #212529;"
+              " border: 1px solid #ced4da; border-radius: 6px;"
+          )
+
+    else:
+      # Free text mode
+      self.free_text_widget.show()
+      self.choices_widget.hide()
+      self.prompt_label.setText(f"Translate: {word}")
+      self.free_input.clear()
+      self.free_input.setEnabled(True)
+      if self.is_dark_mode:
+        self.free_input.setStyleSheet(
+            "font-size: 16px; padding: 5px 10px; background-color: #2d2d2d;"
+            " color: #d4d4d4; border: 1px solid #3f3f3f; border-radius: 6px;"
+        )
+      else:
+        self.free_input.setStyleSheet(
+            "font-size: 16px; padding: 5px 10px; background-color: #ffffff;"
+            " color: #212529; border: 1px solid #ced4da; border-radius: 6px;"
+        )
+      self.free_input.setFocus()
+
+  def check_4_words_answer(self, clicked_btn):
+    """Requirement 11.1: Checks answer for 4-Words and colors button green/red."""
+    correct_translation = self.current_target[1]
+    chosen_text = clicked_btn.text()
+
+    # Disable all choice buttons to prevent multiple clicks
+    for btn in self.choice_buttons:
+      btn.setEnabled(False)
+
+    if chosen_text == correct_translation:
+      # Correct -> Green
+      clicked_btn.setStyleSheet(
+          "font-size: 16px; background-color: #28a745; color: white; border:"
+          " none; border-radius: 6px; font-weight: bold;"
+      )
+    else:
+      # Incorrect -> Red, and highlight correct one
+      clicked_btn.setStyleSheet(
+          "font-size: 16px; background-color: #dc3545; color: white; border:"
+          " none; border-radius: 6px; font-weight: bold;"
+      )
+      for btn in self.choice_buttons:
+        if btn.text() == correct_translation:
+          btn.setStyleSheet(
+              "font-size: 16px; background-color: #28a745; color: white;"
+              " border: none; border-radius: 6px; font-weight: bold;"
+          )
+
+    # Automatically load next question after 1.2 seconds
+    QTimer.singleShot(1200, self.load_quiz_question)
+
+  def check_free_text_answer(self):
+    """Requirement 11.2: Checks answer for free text and colors QLineEdit green/red."""
+    if not self.all_vocab:
+      return
+
+    user_ans = self.free_input.text().strip().lower()
+    correct_ans = self.current_target[1].strip().lower()
+
+    self.free_input.setEnabled(False)
+
+    if user_ans == correct_ans:
+      # Correct -> Green
+      self.free_input.setStyleSheet(
+          "font-size: 16px; padding: 5px 10px; background-color: #d4edda; color:"
+          " #155724; border: 1px solid #28a745; border-radius: 6px;"
+          " font-weight: bold;"
+      )
+    else:
+      # Incorrect -> Red
+      self.free_input.setStyleSheet(
+          "font-size: 16px; padding: 5px 10px; background-color: #f8d7da; color:"
+          " #721c24; border: 1px solid #dc3545; border-radius: 6px;"
+          " font-weight: bold;"
+      )
+      self.free_input.setText(
+          f"{self.free_input.text()} (Correct: {self.current_target[1]})"
+      )
+
+    # Automatically load next question after 1.5 seconds
+    QTimer.singleShot(1500, self.load_quiz_question)
+
+  def show_words_view(self):
+    """Requirement 12: Displays the database entries in the table view."""
     self.table.setRowCount(0)
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
@@ -280,22 +512,28 @@ class VocabApp(QWidget):
       self.table.setItem(row_idx, 0, QTableWidgetItem(word))
       self.table.setItem(row_idx, 1, QTableWidgetItem(translation))
 
+    self.stack.setCurrentIndex(1)  # Switch to table view page
+
+  def show_quiz_view(self):
+    """Switches back to the quiz view."""
+    self.load_quiz_question()
+    self.stack.setCurrentIndex(0)  # Switch to quiz view page
+
   def open_add_window(self):
-    """Requirement 2: Opens a separate window to add new vocabulary."""
     dialog = AddWordDialog(self.db_path, self)
     if dialog.exec():
-      self.load_vocab()
+      self.load_quiz_question()
 
   def open_delete_window(self):
-    """Requirement 3: Opens a separate window to choose deletion type."""
     dialog = DeleteDialog(self.db_path, self)
     if dialog.exec():
-      self.load_vocab()
+      self.load_quiz_question()
 
   def toggle_theme(self):
-    """Requirement 1: Toggles mode and updates icon symbol."""
     self.is_dark_mode = not self.is_dark_mode
     self.apply_theme()
+    if self.stack.currentIndex() == 0:
+      self.load_quiz_question()
 
   def apply_theme(self):
     if self.is_dark_mode:
