@@ -223,7 +223,7 @@ class KeyboardGraphicWidget(QWidget):
 
     painter.fillRect(self.rect(), bg_color)
 
-    # Determine keyboard layout based on language ID (QWERTZ for German, AZERTY for French, QWERTY for others)
+    # Determine keyboard layout based on language ID
     if self.lang_id == 0x0407:  # German
       row2 = ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"]
       row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"]
@@ -234,6 +234,11 @@ class KeyboardGraphicWidget(QWidget):
       row3 = ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"]
       row4 = ["W", "X", "C", "V", "B", "N"]
       layout_name = "French (AZERTY Layout)"
+    elif self.lang_id == 0x0412:  # Korean (2-Beolsik Layout with Hangul characters)
+      row2 = ["ㅂ", "ㅈ", "ㄷ", "ㄱ", "ㅅ", "ㅛ", "ㅕ", "ㅑ", "ㅐ", "ㅔ"]
+      row3 = ["ㅁ", "ㄴ", "ㅇ", "ㄹ", "ㅎ", "ㅗ", "ㅓ", "ㅏ", "ㅣ"]
+      row4 = ["ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅠ", "ㅜ", "ㅡ"]
+      layout_name = "Korean (2-Beolsik Hangul Layout)"
     else:  # US / English / Default
       row2 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]
       row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"]
@@ -428,12 +433,12 @@ class VocabApp(QWidget):
     self.stack.addWidget(self.quiz_page)  # Index 0
     self.stack.addWidget(self.table_page)  # Index 1
 
-    # Requirements 14 & 15: Keyboard graphic widget displayed at the bottom, below quiz
+    # Keyboard graphic widget displayed at the bottom, below quiz
     self.kb_graphic_widget = KeyboardGraphicWidget(self)
     self.kb_graphic_widget.hide()
     main_layout.addWidget(self.kb_graphic_widget)
 
-    # Requirement 16: Button in the bottom right corner of the screen
+    # Button in the bottom right corner of the screen
     bottom_layout = QHBoxLayout()
     bottom_layout.addStretch()
     self.kb_toggle_btn = QPushButton("Keyboard Layout Graphic")
@@ -457,7 +462,7 @@ class VocabApp(QWidget):
     self.apply_theme()
 
   def toggle_keyboard_layout_display(self, checked):
-    """Requirements 14, 15, 16: Toggles keyboard graphic display using ctypes."""
+    """Toggles keyboard graphic display using ctypes."""
     if checked:
       self.kb_graphic_widget.show()
       self.update_keyboard_layout_info()
@@ -467,7 +472,7 @@ class VocabApp(QWidget):
       self.kb_graphic_widget.hide()
 
   def update_keyboard_layout_info(self):
-    """Requirement 14: Retrieves active keyboard language layout via ctypes."""
+    """Retrieves active keyboard language layout via ctypes."""
     if not self.kb_toggle_btn.isChecked():
       return
     lang_id = self.get_active_language_id_ctypes()
@@ -487,7 +492,7 @@ class VocabApp(QWidget):
       return 0x0409  # Default fallback for non-Windows platforms
 
   def toggle_quiz_mode(self):
-    """Requirement 13: Switch between '4-Words' and 'free text' modes."""
+    """Switch between '4-Words' and 'free text' modes."""
     if self.current_mode == "4-Words":
       self.current_mode = "free text"
       self.mode_btn.setText("Mode: Free Text")
@@ -573,7 +578,7 @@ class VocabApp(QWidget):
       self.free_input.setFocus()
 
   def check_4_words_answer(self, clicked_btn):
-    """Requirement 11.1: Checks answer for 4-Words and colors button green/red."""
+    """Checks answer for 4-Words and colors button green/red."""
     correct_translation = self.current_target[1]
     chosen_text = clicked_btn.text()
 
@@ -600,7 +605,7 @@ class VocabApp(QWidget):
     QTimer.singleShot(1200, self.load_quiz_question)
 
   def check_free_text_answer(self):
-    """Requirement 11.2: Checks answer for free text and colors QLineEdit green/red."""
+    """Checks answer for free text and colors QLineEdit green/red."""
     if not self.all_vocab:
       return
 
@@ -628,7 +633,7 @@ class VocabApp(QWidget):
     QTimer.singleShot(1500, self.load_quiz_question)
 
   def show_words_view(self):
-    """Requirement 12: Displays the database entries in the table view."""
+    """Displays the database entries in the table view."""
     self.table.setRowCount(0)
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
