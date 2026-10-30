@@ -1,4 +1,6 @@
+import ctypes
 import os
+import platform
 import random
 import sqlite3
 import sys
@@ -217,8 +219,8 @@ class VocabApp(QWidget):
     conn.close()
 
   def init_ui(self):
-    self.setWindowTitle("KoLearn")
-    self.resize(750, 550)
+    self.setWindowTitle("Vocabulary Manager & Quiz")
+    self.resize(750, 600)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -226,7 +228,7 @@ class VocabApp(QWidget):
 
     # Top Bar (Title & Theme Switcher Icon)
     top_layout = QHBoxLayout()
-    title_label = QLabel("KoLearn")
+    title_label = QLabel("Vocabulary Manager")
     title_label.setStyleSheet("font-size: 20px; font-weight: bold;")
     top_layout.addWidget(title_label)
 
@@ -338,6 +340,30 @@ class VocabApp(QWidget):
     self.stack.addWidget(self.quiz_page)  # Index 0
     self.stack.addWidget(self.table_page)  # Index 1
 
+    # Requirement 15: Keyboard layout display at the bottom of the program, below the current quiz
+    self.kb_layout_label = QLabel("")
+    self.kb_layout_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+    self.kb_layout_label.setStyleSheet(
+        "font-size: 13px; font-weight: bold; color: #007acc; padding: 4px;"
+    )
+    self.kb_layout_label.hide()
+    main_layout.addWidget(self.kb_layout_label)
+
+    # Requirement 16: Button to activate this added in the bottom right corner of the screen
+    bottom_layout = QHBoxLayout()
+    bottom_layout.addStretch()
+    self.kb_toggle_btn = QPushButton("Keyboard Layout")
+    self.kb_toggle_btn.setCheckable(True)
+    self.kb_toggle_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.kb_toggle_btn.clicked.connect(self.toggle_keyboard_layout_display)
+    bottom_layout.addWidget(self.kb_toggle_btn)
+    main_layout.addLayout(bottom_layout)
+
+    # Timer for live tracking of keyboard layout via ctypes
+    self.kb_timer = QTimer(self)
+    self.kb_timer.setInterval(1000)
+    self.kb_timer.timeout.connect(self.update_keyboard_layout_info)
+
     # Default State Settings (Requirement 13: Automatically start with "4-Words")
     self.current_mode = "4-Words"
     self.free_text_widget.hide()
@@ -345,6 +371,54 @@ class VocabApp(QWidget):
     # Default Theme State (Light Mode)
     self.is_dark_mode = False
     self.apply_theme()
+
+  def toggle_keyboard_layout_display(self, checked):
+    """Requirements 14, 15, 16: Toggles keyboard layout display using ctypes."""
+    if checked:
+      self.kb_layout_label.show()
+      self.update_keyboard_layout_info()
+      self.kb_timer.start()
+    else:
+      self.kb_timer.stop()
+      self.kb_layout_label.hide()
+
+  def update_keyboard_layout_info(self):
+    """Requirement 14: Retrieves active keyboard language layout using ctypes."""
+    if not self.kb_toggle_btn.isChecked():
+      return
+    layout_text = self.get_active_keyboard_layout_ctypes()
+    self.kb_layout_label.setText(layout_text)
+
+  def get_active_keyboard_layout_ctypes(self):
+    if platform.system() == "Windows":
+      try:
+        user32 = ctypes.windll.user32
+        hwnd = user32.GetForegroundWindow()
+        thread_id = user32.GetWindowThreadProcessId(hwnd, 0)
+        hkl = user32.GetKeyboardLayout(thread_id)
+        lang_id = hkl & 0xFFFF
+
+        buf = ctypes.create_unicode_buffer(9)
+        user32.GetKeyboardLayoutNameW(buf)
+        klid = buf.value
+
+        lang_map = {
+            0x0407: "German (Germany)",
+            0x0409: "English (United States)",
+            0x0809: "English (United Kingdom)",
+            0x040c: "French (France)",
+            0x040a: "Spanish (Spain)",
+            0x0410: "Italian (Italy)",
+        }
+        lang_name = lang_map.get(lang_id, f"Language ID: 0x{lang_id:04x}")
+        return f"Active Keyboard Layout: {lang_name} [KLID: {klid}]"
+      except Exception as e:
+        return f"ctypes layout error: {e}"
+    else:
+      return (
+          "Keyboard Layout via ctypes (Active / Non-Windows fallback"
+          " simulation)"
+      )
 
   def toggle_quiz_mode(self):
     """Requirement 13: Switch between '4-Words' and 'free text' modes."""
@@ -376,7 +450,6 @@ class VocabApp(QWidget):
       self.free_text_widget.hide()
       return
 
-    # Pick target word
     self.current_target = random.choice(self.all_vocab)
     word, translation = self.current_target
 
@@ -392,7 +465,6 @@ class VocabApp(QWidget):
       self.free_text_widget.hide()
       self.prompt_label.setText(f"Translate: {word}")
 
-      # Gather 1 correct and 3 incorrect translations
       incorrects = [
           t for w, t in self.all_vocab if t != translation
       ]  # noqa: E741
@@ -405,7 +477,6 @@ class VocabApp(QWidget):
       for i, btn in enumerate(self.choice_buttons):
         btn.setText(choices[i])
         btn.setEnabled(True)
-        # Reset styling
         if self.is_dark_mode:
           btn.setStyleSheet(
               "font-size: 16px; background-color: #2d2d2d; color: #d4d4d4;"
@@ -418,7 +489,6 @@ class VocabApp(QWidget):
           )
 
     else:
-      # Free text mode
       self.free_text_widget.show()
       self.choices_widget.hide()
       self.prompt_label.setText(f"Translate: {word}")
@@ -441,18 +511,15 @@ class VocabApp(QWidget):
     correct_translation = self.current_target[1]
     chosen_text = clicked_btn.text()
 
-    # Disable all choice buttons to prevent multiple clicks
     for btn in self.choice_buttons:
       btn.setEnabled(False)
 
     if chosen_text == correct_translation:
-      # Correct -> Green
       clicked_btn.setStyleSheet(
           "font-size: 16px; background-color: #28a745; color: white; border:"
           " none; border-radius: 6px; font-weight: bold;"
       )
     else:
-      # Incorrect -> Red, and highlight correct one
       clicked_btn.setStyleSheet(
           "font-size: 16px; background-color: #dc3545; color: white; border:"
           " none; border-radius: 6px; font-weight: bold;"
@@ -464,7 +531,6 @@ class VocabApp(QWidget):
               " border: none; border-radius: 6px; font-weight: bold;"
           )
 
-    # Automatically load next question after 1.2 seconds
     QTimer.singleShot(1200, self.load_quiz_question)
 
   def check_free_text_answer(self):
@@ -478,14 +544,12 @@ class VocabApp(QWidget):
     self.free_input.setEnabled(False)
 
     if user_ans == correct_ans:
-      # Correct -> Green
       self.free_input.setStyleSheet(
           "font-size: 16px; padding: 5px 10px; background-color: #d4edda; color:"
           " #155724; border: 1px solid #28a745; border-radius: 6px;"
           " font-weight: bold;"
       )
     else:
-      # Incorrect -> Red
       self.free_input.setStyleSheet(
           "font-size: 16px; padding: 5px 10px; background-color: #f8d7da; color:"
           " #721c24; border: 1px solid #dc3545; border-radius: 6px;"
@@ -495,7 +559,6 @@ class VocabApp(QWidget):
           f"{self.free_input.text()} (Correct: {self.current_target[1]})"
       )
 
-    # Automatically load next question after 1.5 seconds
     QTimer.singleShot(1500, self.load_quiz_question)
 
   def show_words_view(self):
@@ -512,12 +575,12 @@ class VocabApp(QWidget):
       self.table.setItem(row_idx, 0, QTableWidgetItem(word))
       self.table.setItem(row_idx, 1, QTableWidgetItem(translation))
 
-    self.stack.setCurrentIndex(1)  # Switch to table view page
+    self.stack.setCurrentIndex(1)
 
   def show_quiz_view(self):
     """Switches back to the quiz view."""
     self.load_quiz_question()
-    self.stack.setCurrentIndex(0)  # Switch to quiz view page
+    self.stack.setCurrentIndex(0)
 
   def open_add_window(self):
     dialog = AddWordDialog(self.db_path, self)
