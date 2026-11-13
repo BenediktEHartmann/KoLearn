@@ -929,7 +929,7 @@ class VocabApp(QWidget):
 
       self.choices_widget.show()
       self.free_text_widget.hide()
-      self.prompt_label.setText(f"Translate: {word}  [{tag}]")
+      self.prompt_label.setText(f"Translate: {word}")
 
       incorrects = [t for w, t, g in self.all_vocab if t != translation]
       sampled_incorrects = random.sample(
@@ -955,7 +955,7 @@ class VocabApp(QWidget):
     else:
       self.free_text_widget.show()
       self.choices_widget.hide()
-      self.prompt_label.setText(f"Translate: {word}  [{tag}]")
+      self.prompt_label.setText(f"Translate: {word}")
       self.free_input.clear()
       self.free_input.setEnabled(True)
       if self.is_dark_mode:
