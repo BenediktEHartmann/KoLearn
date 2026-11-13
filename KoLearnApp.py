@@ -19,6 +19,7 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -271,7 +272,7 @@ class DeleteDialog(QDialog):
     self.init_ui()
 
   def init_ui(self):
-    self.setWindowTitle("Delete Vocabulary Options")
+    self.setWindowTitle("Delete Words")
     self.resize(400, 300)
 
     layout = QVBoxLayout(self)
@@ -505,7 +506,7 @@ class VocabApp(QWidget):
 
   def init_ui(self):
     self.setWindowTitle("KoLearn")
-    self.resize(880, 620)
+    self.resize(750, 620)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -541,41 +542,32 @@ class VocabApp(QWidget):
 
     action_layout = QHBoxLayout()
 
-    self.open_add_btn = QPushButton("add new word")
-    self.open_add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.open_add_btn.clicked.connect(self.open_add_window)
+    # Dropdown Menu Button labeled "⌄"
+    self.menu_btn = QPushButton("⌄")
+    self.menu_btn.setToolTip("Vocabulary Menu")
+    self.menu_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.menu_btn.setFixedSize(45, 40)
 
-    self.open_bulk_btn = QPushButton("bulk add words")
-    self.open_bulk_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.open_bulk_btn.clicked.connect(self.open_bulk_add_window)
+    self.action_menu = QMenu(self)
+    self.action_menu.addAction("add new word", self.open_add_window)
+    self.action_menu.addAction("bulk add words", self.open_bulk_add_window)
+    self.action_menu.addAction("delete words", self.open_delete_window)
+    self.action_menu.addAction("show words", self.show_words_view)
+    self.action_menu.addAction("export database", self.export_database)
+    self.menu_btn.setMenu(self.action_menu)
 
     self.open_filter_btn = QPushButton("Filter Tags")
     self.open_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.open_filter_btn.clicked.connect(self.open_tag_filter_window)
 
-    self.open_delete_btn = QPushButton("Delete Options")
-    self.open_delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.open_delete_btn.clicked.connect(self.open_delete_window)
-
-    self.show_words_btn = QPushButton("show words")
-    self.show_words_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.show_words_btn.clicked.connect(self.show_words_view)
-
-    self.export_btn = QPushButton("export database")
-    self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.export_btn.clicked.connect(self.export_database)
-
     self.mode_btn = QPushButton("Mode: 4-Words")
     self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.mode_btn.clicked.connect(self.toggle_quiz_mode)
 
-    action_layout.addWidget(self.open_add_btn)
-    action_layout.addWidget(self.open_bulk_btn)
+    action_layout.addWidget(self.menu_btn)
     action_layout.addWidget(self.open_filter_btn)
-    action_layout.addWidget(self.open_delete_btn)
-    action_layout.addWidget(self.show_words_btn)
-    action_layout.addWidget(self.export_btn)
     action_layout.addWidget(self.mode_btn)
+    action_layout.addStretch()
     main_layout.addLayout(action_layout)
 
     self.stack = QStackedWidget()
@@ -635,7 +627,6 @@ class VocabApp(QWidget):
         QHeaderView.ResizeMode.Stretch
     )
 
-    # Guard flag and connection for live database editing
     self.is_updating_table = False
     self.table.itemChanged.connect(self.on_table_item_changed)
 
@@ -669,7 +660,6 @@ class VocabApp(QWidget):
     self.apply_theme()
 
   def on_table_item_changed(self, item):
-    """Updates the database live whenever a table cell is edited in the GUI."""
     if self.is_updating_table:
       return
 
@@ -884,7 +874,6 @@ class VocabApp(QWidget):
     QTimer.singleShot(1500, self.load_quiz_question)
 
   def show_words_view(self):
-    """Populates the editable table view from the database."""
     self.is_updating_table = True
     self.table.setRowCount(0)
     conn = sqlite3.connect(self.db_path)
@@ -1024,6 +1013,15 @@ class VocabApp(QWidget):
                 QPushButton:hover {
                     background-color: #0098ff;
                 }
+                QMenu {
+                    background-color: #2d2d2d;
+                    color: #d4d4d4;
+                    border: 1px solid #3f3f3f;
+                }
+                QMenu::item:selected {
+                    background-color: #007acc;
+                    color: white;
+                }
                 QTableWidget {
                     background-color: #252526;
                     color: #d4d4d4;
@@ -1080,6 +1078,15 @@ class VocabApp(QWidget):
                 }
                 QPushButton:hover {
                     background-color: #0077ed;
+                }
+                QMenu {
+                    background-color: #ffffff;
+                    color: #212529;
+                    border: 1px solid #ced4da;
+                }
+                QMenu::item:selected {
+                    background-color: #0071e3;
+                    color: white;
                 }
                 QTableWidget {
                     background-color: #ffffff;
