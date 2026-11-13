@@ -12,6 +12,7 @@ from PyQt6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QFileDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -458,7 +459,7 @@ class VocabApp(QWidget):
   def __init__(self):
     super().__init__()
     self.init_db()
-    self.active_tags = self.get_all_tags()  # By default, all tags active
+    self.active_tags = self.get_all_tags()
     self.init_ui()
     self.load_quiz_question()
 
@@ -486,7 +487,6 @@ class VocabApp(QWidget):
         )
     """
     )
-    # Migration check if table existed without 'tag' column
     cursor.execute("PRAGMA table_info(vocabulary)")
     columns = [col[1] for col in cursor.fetchall()]
     if "tag" not in columns:
@@ -625,6 +625,7 @@ class VocabApp(QWidget):
     self.back_quiz_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.back_quiz_btn.clicked.connect(self.show_quiz_view)
 
+    # --- Page 1: Table View (Editable for live database updates) ---
     self.table_page = QWidget()
     table_layout = QVBoxLayout(self.table_page)
     self.table = QTableWidget()
@@ -633,6 +634,11 @@ class VocabApp(QWidget):
     self.table.horizontalHeader().setSectionResizeMode(
         QHeaderView.ResizeMode.Stretch
     )
+
+    # Guard flag and connection for live database editing
+    self.is_updating_table = False
+    self.table.itemChanged.connect(self.on_table_item_changed)
+
     table_layout.addWidget(self.table)
     table_layout.addWidget(self.back_quiz_btn)
 
@@ -661,6 +667,46 @@ class VocabApp(QWidget):
 
     self.is_dark_mode = False
     self.apply_theme()
+
+  def on_table_item_changed(self, item):
+    """Updates the database live whenever a table cell is edited in the GUI."""
+    if self.is_updating_table:
+      return
+
+    row = item.row()
+    word_item = self.table.item(row, 0)
+    trans_item = self.table.item(row, 1)
+    tag_item = self.table.item(row, 2)
+
+    if not word_item or not trans_item or not tag_item:
+      return
+
+    row_id = word_item.data(Qt.ItemDataRole.UserRole)
+    if row_id is None:
+      return
+
+    word = word_item.text().strip()
+    translation = trans_item.text().strip()
+    tag = tag_item.text().strip() or "General"
+
+    if not word or not translation:
+      return
+
+    try:
+      conn = sqlite3.connect(self.db_path)
+      cursor = conn.cursor()
+      cursor.execute(
+          "UPDATE vocabulary SET word = ?, translation = ?, tag = ? WHERE id ="
+          " ?",
+          (word, translation, tag, row_id),
+      )
+      conn.commit()
+      conn.close()
+      self.active_tags = self.get_all_tags()
+    except Exception as e:
+      QMessageBox.critical(
+          self, "Database Error", f"Failed to update entry: {e}"
+      )
 
   def toggle_keyboard_layout_display(self, checked):
     if checked:
@@ -838,19 +884,28 @@ class VocabApp(QWidget):
     QTimer.singleShot(1500, self.load_quiz_question)
 
   def show_words_view(self):
+    """Populates the editable table view from the database."""
+    self.is_updating_table = True
     self.table.setRowCount(0)
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
-    cursor.execute("SELECT word, translation, tag FROM vocabulary")
+    cursor.execute("SELECT id, word, translation, tag FROM vocabulary")
     rows = cursor.fetchall()
     conn.close()
 
-    for row_idx, (word, translation, tag) in enumerate(rows):
+    for row_idx, (row_id, word, translation, tag) in enumerate(rows):
       self.table.insertRow(row_idx)
-      self.table.setItem(row_idx, 0, QTableWidgetItem(word))
-      self.table.setItem(row_idx, 1, QTableWidgetItem(translation))
-      self.table.setItem(row_idx, 2, QTableWidgetItem(tag))
 
+      item_word = QTableWidgetItem(word)
+      item_word.setData(Qt.ItemDataRole.UserRole, row_id)
+      item_trans = QTableWidgetItem(translation)
+      item_tag = QTableWidgetItem(tag)
+
+      self.table.setItem(row_idx, 0, item_word)
+      self.table.setItem(row_idx, 1, item_trans)
+      self.table.setItem(row_idx, 2, item_tag)
+
+    self.is_updating_table = False
     self.stack.setCurrentIndex(1)
 
   def show_quiz_view(self):
