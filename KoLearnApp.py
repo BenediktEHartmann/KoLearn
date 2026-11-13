@@ -556,8 +556,8 @@ class VocabApp(QWidget):
     self.mode_btn.setMinimumHeight(42)
     self.mode_btn.clicked.connect(self.toggle_quiz_mode)
 
-    # 3rd Button: Dropdown Menu Button ("⌄")
-    self.menu_btn = QPushButton("⌄")
+    # 3rd Button: Dropdown Menu Button ("≡" three horizontal parallel lines)
+    self.menu_btn = QPushButton("≡")
     self.menu_btn.setToolTip("Vocabulary Menu")
     self.menu_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.menu_btn.setMinimumHeight(42)
@@ -1024,23 +1024,29 @@ class VocabApp(QWidget):
                     background-color: #0098ff;
                 }
                 QPushButton#MenuButton {
-                    font-size: 18px;
+                    font-size: 20px;
+                    font-weight: bold;
                     letter-spacing: 2px;
                 }
+                /* Floating Cloud Dropdown Menu Styling */
                 QMenu {
-                    background-color: #252526;
-                    color: #d4d4d4;
-                    border: 1px solid #3f3f3f;
-                    border-radius: 6px;
-                    padding: 6px;
+                    background-color: transparent;
+                    border: none;
+                    padding: 4px;
                 }
                 QMenu::item {
-                    padding: 8px 24px;
-                    border-radius: 4px;
+                    background-color: #2d2d2d;
+                    color: #d4d4d4;
+                    padding: 10px 22px;
+                    margin: 4px 6px;
+                    border-radius: 10px;
+                    border: 1px solid #3f3f3f;
+                    font-weight: 500;
                 }
                 QMenu::item:selected {
                     background-color: #007acc;
                     color: white;
+                    border: 1px solid #007acc;
                 }
                 QTableWidget {
                     background-color: #252526;
@@ -1101,23 +1107,29 @@ class VocabApp(QWidget):
                     background-color: #0077ed;
                 }
                 QPushButton#MenuButton {
-                    font-size: 18px;
+                    font-size: 20px;
+                    font-weight: bold;
                     letter-spacing: 2px;
                 }
+                /* Floating Cloud Dropdown Menu Styling */
                 QMenu {
-                    background-color: #ffffff;
-                    color: #212529;
-                    border: 1px solid #ced4da;
-                    border-radius: 6px;
-                    padding: 6px;
+                    background-color: transparent;
+                    border: none;
+                    padding: 4px;
                 }
                 QMenu::item {
-                    padding: 8px 24px;
-                    border-radius: 4px;
+                    background-color: #ffffff;
+                    color: #212529;
+                    padding: 10px 22px;
+                    margin: 4px 6px;
+                    border-radius: 10px;
+                    border: 1px solid #ced4da;
+                    font-weight: 500;
                 }
                 QMenu::item:selected {
                     background-color: #0071e3;
                     color: white;
+                    border: 1px solid #0071e3;
                 }
                 QTableWidget {
                     background-color: #ffffff;
