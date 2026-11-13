@@ -558,9 +558,15 @@ class VocabApp(QWidget):
     quiz_layout.addWidget(self.free_text_widget)
     self.free_text_widget.hide()
 
-    # Page 1: editable word table
+    # Page 1: editable word table + live search bar
     table_page = QWidget()
     table_layout = QVBoxLayout(table_page)
+
+    self.search_input = QLineEdit()
+    self.search_input.setPlaceholderText("Search words, translations, or tags...")
+    self.search_input.textChanged.connect(self.filter_words_table)
+    table_layout.addWidget(self.search_input)
+
     self.table = QTableWidget(0, 3)
     self.table.setHorizontalHeaderLabels(["Word", "Translation", "Tag"])
     self.table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -650,6 +656,11 @@ class VocabApp(QWidget):
 
   # ------------------------------------------------------------- words table
   def show_words_view(self):
+    self.search_input.clear()
+    self.load_table_data()
+    self.stack.setCurrentIndex(1)
+
+  def load_table_data(self):
     rows = self.conn.execute(
         "SELECT id, word, translation, tag FROM vocabulary"
     ).fetchall()
@@ -662,7 +673,17 @@ class VocabApp(QWidget):
           item.setData(Qt.ItemDataRole.UserRole, row_id)
         self.table.setItem(r, c, item)
     self.table.blockSignals(False)
-    self.stack.setCurrentIndex(1)
+
+  def filter_words_table(self, text):
+    query = text.strip().lower()
+    for row in range(self.table.rowCount()):
+      match = False
+      for col in range(3):
+        item = self.table.item(row, col)
+        if item and query in item.text().lower():
+          match = True
+          break
+      self.table.setRowHidden(row, not match)
 
   def on_table_item_changed(self, item):
     cells = [self.table.item(item.row(), c) for c in range(3)]
@@ -707,12 +728,12 @@ class VocabApp(QWidget):
     self.load_quiz_question()
 
   def load_quiz_question(self):
-    # Let SQLite do the filtering/sampling instead of loading every row.
     tags = tuple(self.active_tags)
-    where = f"WHERE tag IN ({','.join('?' * len(tags))})"
-    count = self.conn.execute(
-        f"SELECT COUNT(*) FROM vocabulary {where}", tags
-    ).fetchone()[0]
+    placeholders = ",".join("?" for _ in tags) if tags else ""
+    where = f"WHERE tag IN ({placeholders})" if tags else ""
+
+    count_query = f"SELECT COUNT(*) FROM vocabulary {where}"
+    count = self.conn.execute(count_query, tags).fetchone()[0]
 
     self.answer = None
     if not count or (count < 4 and not self.free_text):
