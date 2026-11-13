@@ -503,28 +503,26 @@ class KeyboardGraphicWidget(QWidget):
       row2 = ["Q", "W", "E", "R", "T", "Z", "U", "I", "O", "P", "Ü"]
       row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L", "Ö", "Ä"]
       row4 = ["Y", "X", "C", "V", "B", "N", "M"]
-      layout_name = "German (QWERTZ Layout)"
+      lang_name = "German"
     elif self.lang_id == 0x040C:
       row2 = ["A", "Z", "E", "R", "T", "Y", "U", "I", "O", "P"]
       row3 = ["Q", "S", "D", "F", "G", "H", "J", "K", "L", "M"]
       row4 = ["W", "X", "C", "V", "B", "N"]
-      layout_name = "French (AZERTY Layout)"
+      lang_name = "French"
     elif self.lang_id == 0x0412:
       row2 = ["ㅂ", "ㅈ", "ㄷ", "ㄱ", "ㅅ", "ㅛ", "ㅕ", "ㅑ", "ㅐ", "ㅔ"]
       row3 = ["ㅁ", "ㄴ", "ㅇ", "ㄹ", "ㅎ", "ㅗ", "ㅓ", "ㅏ", "ㅣ"]
       row4 = ["ㅋ", "ㅌ", "ㅊ", "ㅍ", "ㅠ", "ㅜ", "ㅡ"]
-      layout_name = "Korean (2-Beolsik Hangul Layout)"
+      lang_name = "Korean"
     else:
       row2 = ["Q", "W", "E", "R", "T", "Y", "U", "I", "O", "P"]
       row3 = ["A", "S", "D", "F", "G", "H", "J", "K", "L"]
       row4 = ["Z", "X", "C", "V", "B", "N", "M"]
-      layout_name = "English (QWERTY Layout)"
+      lang_name = "English"
 
     painter.setPen(title_color)
     painter.setFont(QFont("Arial", 10, QFont.Weight.Bold))
-    painter.drawText(
-        10, 18, f"Active Keyboard Key Assignment: {layout_name}"
-    )
+    painter.drawText(10, 18, f"Keyboard layout: {lang_name}")
 
     rows = [["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"], row2, row3, row4]
 
@@ -776,7 +774,6 @@ class VocabApp(QWidget):
         on_close=self.on_menu_closed_callback,
     )
 
-    # Animate icon change to down-pointing arrow
     self.animate_menu_icon("⌄")
 
     btn_pos = self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft())
