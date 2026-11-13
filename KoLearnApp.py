@@ -5,7 +5,14 @@ import platform
 import random
 import sqlite3
 import sys
-from PyQt6.QtCore import QRect, Qt, QTimer
+from PyQt6.QtCore import (
+    QParallelAnimationGroup,
+    QPropertyAnimation,
+    QRect,
+    QSequentialAnimationGroup,
+    Qt,
+    QTimer,
+)
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication,
@@ -13,13 +20,13 @@ from PyQt6.QtWidgets import (
     QComboBox,
     QDialog,
     QFileDialog,
+    QGraphicsOpacityEffect,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
     QHeaderView,
     QLabel,
     QLineEdit,
-    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -367,6 +374,92 @@ class DeleteDialog(QDialog):
       self.accept()
 
 
+class FloatingCloudMenu(QWidget):
+  """Custom transparent popup menu with sequential stagger animation."""
+
+  def __init__(self, actions, parent=None, is_dark_mode=False):
+    super().__init__(parent)
+    self.setWindowFlags(
+        Qt.WindowType.Popup
+        | Qt.WindowType.FramelessWindowHint
+        | Qt.WindowType.NoDropShadowWindowHint
+    )
+    self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
+    self.is_dark_mode = is_dark_mode
+
+    layout = QVBoxLayout(self)
+    layout.setContentsMargins(4, 4, 4, 4)
+    layout.setSpacing(6)
+
+    self.effects = []
+    for text, callback in actions:
+      btn = QPushButton(text, self)
+      btn.setCursor(Qt.CursorShape.PointingHandCursor)
+      # Wrap callback to close popup upon selection
+      btn.clicked.connect(
+          lambda checked, cb=callback: [self.close(), cb()]
+      )
+      self.style_button(btn)
+
+      # Opacity effect for stagger animation
+      effect = QGraphicsOpacityEffect(btn)
+      effect.setOpacity(0.0)
+      btn.setGraphicsEffect(effect)
+      self.effects.append(effect)
+
+      layout.addWidget(btn)
+
+    self.adjustSize()
+
+  def style_button(self, btn):
+    if self.is_dark_mode:
+      btn.setStyleSheet(
+          "QPushButton {"
+          "  background-color: #2d2d2d;"
+          "  color: #d4d4d4;"
+          "  padding: 10px 22px;"
+          "  border-radius: 10px;"
+          "  border: 1px solid #3f3f3f;"
+          "  font-weight: 500;"
+          "  text-align: left;"
+          "}"
+          "QPushButton:hover {"
+          "  background-color: #007acc;"
+          "  color: white;"
+          "  border: 1px solid #007acc;"
+          "}"
+      )
+    else:
+      btn.setStyleSheet(
+          "QPushButton {"
+          "  background-color: #ffffff;"
+          "  color: #212529;"
+          "  padding: 10px 22px;"
+          "  border-radius: 10px;"
+          "  border: 1px solid #ced4da;"
+          "  font-weight: 500;"
+          "  text-align: left;"
+          "}"
+          "QPushButton:hover {"
+          "  background-color: #0071e3;"
+          "  color: white;"
+          "  border: 1px solid #0071e3;"
+          "}"
+      )
+
+  def showEvent(self, event):
+    super().showEvent(event)
+    # Staggered sequential animation from top to bottom
+    self.anim_group = QSequentialAnimationGroup(self)
+    for effect in self.effects:
+      anim = QPropertyAnimation(effect, b"opacity")
+      anim.setDuration(90)
+      anim.setStartValue(0.0)
+      anim.setEndValue(1.0)
+      self.anim_group.addAnimation(anim)
+    self.anim_group.start()
+
+
 class KeyboardGraphicWidget(QWidget):
   """Custom graphical widget displaying keyboard key assignments."""
 
@@ -563,16 +656,8 @@ class VocabApp(QWidget):
     self.menu_btn.setMinimumHeight(42)
     self.menu_btn.setMinimumWidth(50)
     self.menu_btn.setObjectName("MenuButton")
+    self.menu_btn.clicked.connect(self.show_floating_menu)
 
-    self.action_menu = QMenu(self)
-    self.action_menu.addAction("add new word", self.open_add_window)
-    self.action_menu.addAction("bulk add words", self.open_bulk_add_window)
-    self.action_menu.addAction("delete words", self.open_delete_window)
-    self.action_menu.addAction("show words", self.show_words_view)
-    self.action_menu.addAction("export database", self.export_database)
-    self.menu_btn.setMenu(self.action_menu)
-
-    # Add to layout in required order and add stretch at the end to keep left-aligned
     action_layout.addWidget(self.open_filter_btn)
     action_layout.addWidget(self.mode_btn)
     action_layout.addWidget(self.menu_btn)
@@ -667,6 +752,21 @@ class VocabApp(QWidget):
 
     self.is_dark_mode = False
     self.apply_theme()
+
+  def show_floating_menu(self):
+    actions = [
+        ("add new word", self.open_add_window),
+        ("bulk add words", self.open_bulk_add_window),
+        ("delete words", self.open_delete_window),
+        ("show words", self.show_words_view),
+        ("export database", self.export_database),
+    ]
+    self.cloud_menu = FloatingCloudMenu(
+        actions, self, is_dark_mode=self.is_dark_mode
+    )
+    btn_pos = self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft())
+    self.cloud_menu.move(btn_pos.x(), btn_pos.y() + 6)
+    self.cloud_menu.show()
 
   def on_table_item_changed(self, item):
     if self.is_updating_table:
@@ -1028,26 +1128,6 @@ class VocabApp(QWidget):
                     font-weight: bold;
                     letter-spacing: 2px;
                 }
-                /* Floating Cloud Dropdown Menu Styling */
-                QMenu {
-                    background-color: transparent;
-                    border: none;
-                    padding: 4px;
-                }
-                QMenu::item {
-                    background-color: #2d2d2d;
-                    color: #d4d4d4;
-                    padding: 10px 22px;
-                    margin: 4px 6px;
-                    border-radius: 10px;
-                    border: 1px solid #3f3f3f;
-                    font-weight: 500;
-                }
-                QMenu::item:selected {
-                    background-color: #007acc;
-                    color: white;
-                    border: 1px solid #007acc;
-                }
                 QTableWidget {
                     background-color: #252526;
                     color: #d4d4d4;
@@ -1110,26 +1190,6 @@ class VocabApp(QWidget):
                     font-size: 20px;
                     font-weight: bold;
                     letter-spacing: 2px;
-                }
-                /* Floating Cloud Dropdown Menu Styling */
-                QMenu {
-                    background-color: transparent;
-                    border: none;
-                    padding: 4px;
-                }
-                QMenu::item {
-                    background-color: #ffffff;
-                    color: #212529;
-                    padding: 10px 22px;
-                    margin: 4px 6px;
-                    border-radius: 10px;
-                    border: 1px solid #ced4da;
-                    font-weight: 500;
-                }
-                QMenu::item:selected {
-                    background-color: #0071e3;
-                    color: white;
-                    border: 1px solid #0071e3;
                 }
                 QTableWidget {
                     background-color: #ffffff;
