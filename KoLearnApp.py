@@ -556,6 +556,7 @@ class VocabApp(QWidget):
     self.init_db()
     self.active_tags = self.get_all_tags()
     self.cloud_menu = None
+    self.menu_just_closed = False
     self.init_ui()
     self.load_quiz_question()
 
@@ -756,6 +757,10 @@ class VocabApp(QWidget):
     self.apply_theme()
 
   def toggle_floating_menu(self):
+    if self.menu_just_closed:
+      self.menu_just_closed = False
+      return
+
     if self.cloud_menu and self.cloud_menu.isVisible():
       self.cloud_menu.close()
       return
@@ -781,6 +786,8 @@ class VocabApp(QWidget):
     self.cloud_menu.show()
 
   def on_menu_closed_callback(self):
+    self.menu_just_closed = True
+    QTimer.singleShot(150, lambda: setattr(self, "menu_just_closed", False))
     self.animate_menu_icon("≡")
 
   def animate_menu_icon(self, target_text):
