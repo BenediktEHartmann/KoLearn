@@ -506,7 +506,7 @@ class VocabApp(QWidget):
 
   def init_ui(self):
     self.setWindowTitle("KoLearn")
-    self.resize(750, 620)
+    self.resize(780, 620)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -540,13 +540,29 @@ class VocabApp(QWidget):
     top_layout.addWidget(self.theme_btn)
     main_layout.addLayout(top_layout)
 
+    # Action Toolbar Layout (Left-Aligned, Reordered & Enlarged)
     action_layout = QHBoxLayout()
+    action_layout.setSpacing(12)
 
-    # Dropdown Menu Button labeled "⌄"
+    # 1st Button: Filter Tags
+    self.open_filter_btn = QPushButton("Filter Tags")
+    self.open_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.open_filter_btn.setMinimumHeight(42)
+    self.open_filter_btn.clicked.connect(self.open_tag_filter_window)
+
+    # 2nd Button: Quiz Selection (Mode)
+    self.mode_btn = QPushButton("Mode: 4-Words")
+    self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.mode_btn.setMinimumHeight(42)
+    self.mode_btn.clicked.connect(self.toggle_quiz_mode)
+
+    # 3rd Button: Dropdown Menu Button ("⌄")
     self.menu_btn = QPushButton("⌄")
     self.menu_btn.setToolTip("Vocabulary Menu")
     self.menu_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.menu_btn.setFixedSize(45, 40)
+    self.menu_btn.setMinimumHeight(42)
+    self.menu_btn.setMinimumWidth(50)
+    self.menu_btn.setObjectName("MenuButton")
 
     self.action_menu = QMenu(self)
     self.action_menu.addAction("add new word", self.open_add_window)
@@ -556,17 +572,10 @@ class VocabApp(QWidget):
     self.action_menu.addAction("export database", self.export_database)
     self.menu_btn.setMenu(self.action_menu)
 
-    self.open_filter_btn = QPushButton("Filter Tags")
-    self.open_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.open_filter_btn.clicked.connect(self.open_tag_filter_window)
-
-    self.mode_btn = QPushButton("Mode: 4-Words")
-    self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
-    self.mode_btn.clicked.connect(self.toggle_quiz_mode)
-
-    action_layout.addWidget(self.menu_btn)
+    # Add to layout in required order and add stretch at the end to keep left-aligned
     action_layout.addWidget(self.open_filter_btn)
     action_layout.addWidget(self.mode_btn)
+    action_layout.addWidget(self.menu_btn)
     action_layout.addStretch()
     main_layout.addLayout(action_layout)
 
@@ -1006,17 +1015,28 @@ class VocabApp(QWidget):
                     background-color: #007acc;
                     color: white;
                     border: none;
-                    padding: 8px 16px;
+                    padding: 8px 18px;
                     border-radius: 6px;
                     font-weight: bold;
+                    font-size: 14px;
                 }
                 QPushButton:hover {
                     background-color: #0098ff;
                 }
+                QPushButton#MenuButton {
+                    font-size: 18px;
+                    letter-spacing: 2px;
+                }
                 QMenu {
-                    background-color: #2d2d2d;
+                    background-color: #252526;
                     color: #d4d4d4;
                     border: 1px solid #3f3f3f;
+                    border-radius: 6px;
+                    padding: 6px;
+                }
+                QMenu::item {
+                    padding: 8px 24px;
+                    border-radius: 4px;
                 }
                 QMenu::item:selected {
                     background-color: #007acc;
@@ -1072,17 +1092,28 @@ class VocabApp(QWidget):
                     background-color: #0071e3;
                     color: white;
                     border: none;
-                    padding: 8px 16px;
+                    padding: 8px 18px;
                     border-radius: 6px;
                     font-weight: bold;
+                    font-size: 14px;
                 }
                 QPushButton:hover {
                     background-color: #0077ed;
+                }
+                QPushButton#MenuButton {
+                    font-size: 18px;
+                    letter-spacing: 2px;
                 }
                 QMenu {
                     background-color: #ffffff;
                     color: #212529;
                     border: 1px solid #ced4da;
+                    border-radius: 6px;
+                    padding: 6px;
+                }
+                QMenu::item {
+                    padding: 8px 24px;
+                    border-radius: 4px;
                 }
                 QMenu::item:selected {
                     background-color: #0071e3;
