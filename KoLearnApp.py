@@ -605,7 +605,7 @@ class VocabApp(QWidget):
     self.setWindowTitle("KoLearn")
     self.resize(780, 620)
 
-    # Set window taskbar icon if icon.ico exists locally
+    # Robust application icon setup compatible across platforms and machines
     if getattr(sys, "frozen", False):
       base_path = os.path.dirname(sys.executable)
     else:
