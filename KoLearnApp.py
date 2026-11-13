@@ -799,7 +799,6 @@ class VocabApp(QWidget):
     self.animate_menu_icon("▼")
 
   def animate_menu_icon(self, target_text):
-    # Logarithmic/Exponential fade transition curves for ultra-smooth perceptual fading
     self.menu_anim_effect = QGraphicsOpacityEffect(self.menu_btn)
     self.menu_btn.setGraphicsEffect(self.menu_anim_effect)
 
@@ -809,9 +808,7 @@ class VocabApp(QWidget):
     self.anim_fade_out.setDuration(90)
     self.anim_fade_out.setStartValue(1.0)
     self.anim_fade_out.setEndValue(0.0)
-    self.anim_fade_out.setEasingCurve(
-        QEasingCurve.Type.InExpo
-    )  # Logarithmic-like exponential acceleration out
+    self.anim_fade_out.setEasingCurve(QEasingCurve.Type.InExpo)
 
     def swap_text_and_fade_in():
       self.menu_btn.setText(target_text)
@@ -825,9 +822,7 @@ class VocabApp(QWidget):
     self.anim_fade_in.setDuration(90)
     self.anim_fade_in.setStartValue(0.0)
     self.anim_fade_in.setEndValue(1.0)
-    self.anim_fade_in.setEasingCurve(
-        QEasingCurve.Type.OutExpo
-    )  # Logarithmic-like exponential deceleration in
+    self.anim_fade_in.setEasingCurve(QEasingCurve.Type.OutExpo)
 
     self.anim_fade_out.start()
 
@@ -1206,6 +1201,12 @@ class VocabApp(QWidget):
                     border: 1px solid #3f3f3f;
                     font-weight: bold;
                 }
+                QTableCornerButton::section {
+                    background-color: #2d2d2d;
+                    border: 1px solid #3f3f3f;
+                    qproperty-text: "◢";
+                    color: #888888;
+                }
             """)
     else:
       self.theme_btn.setText("🌙")
@@ -1269,6 +1270,12 @@ class VocabApp(QWidget):
                     padding: 8px;
                     border: 1px solid #ced4da;
                     font-weight: bold;
+                }
+                QTableCornerButton::section {
+                    background-color: #e9ecef;
+                    border: 1px solid #ced4da;
+                    qproperty-text: "◢";
+                    color: #6c757d;
                 }
             """)
 
