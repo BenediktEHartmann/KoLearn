@@ -9,9 +9,9 @@ from PyQt6.QtCore import QRect, Qt, QTimer
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
     QDialog,
-    QFileDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -20,6 +20,7 @@ from PyQt6.QtWidgets import (
     QLineEdit,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QStackedWidget,
     QTableWidget,
     QTableWidgetItem,
@@ -30,7 +31,7 @@ from PyQt6.QtWidgets import (
 
 
 class AddWordDialog(QDialog):
-  """Secondary window to add new vocabulary."""
+  """Secondary window to add new vocabulary with a Tag."""
 
   def __init__(self, db_path, parent=None):
     super().__init__(parent)
@@ -39,7 +40,7 @@ class AddWordDialog(QDialog):
 
   def init_ui(self):
     self.setWindowTitle("Add New Vocabulary")
-    self.resize(350, 200)
+    self.resize(350, 240)
 
     layout = QVBoxLayout(self)
     layout.setContentsMargins(20, 20, 20, 20)
@@ -57,6 +58,10 @@ class AddWordDialog(QDialog):
     self.trans_input.setPlaceholderText("Enter translation...")
     layout.addWidget(self.trans_input)
 
+    self.tag_input = QLineEdit()
+    self.tag_input.setPlaceholderText("Enter tag (optional, e.g., Lesson 1)...")
+    layout.addWidget(self.tag_input)
+
     self.add_btn = QPushButton("add new word")
     self.add_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.add_btn.clicked.connect(self.save_word)
@@ -65,6 +70,7 @@ class AddWordDialog(QDialog):
   def save_word(self):
     word = self.word_input.text().strip()
     translation = self.trans_input.text().strip()
+    tag = self.tag_input.text().strip() or "General"
 
     if not word or not translation:
       QMessageBox.warning(
@@ -75,8 +81,8 @@ class AddWordDialog(QDialog):
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
     cursor.execute(
-        "INSERT INTO vocabulary (word, translation) VALUES (?, ?)",
-        (word, translation),
+        "INSERT INTO vocabulary (word, translation, tag) VALUES (?, ?, ?)",
+        (word, translation, tag),
     )
     conn.commit()
     conn.close()
@@ -85,7 +91,7 @@ class AddWordDialog(QDialog):
 
 
 class BulkAddDialog(QDialog):
-  """Secondary window to add multiple vocabulary words in bulk."""
+  """Secondary window to add multiple vocabulary words in bulk with tags."""
 
   def __init__(self, db_path, parent=None):
     super().__init__(parent)
@@ -94,7 +100,7 @@ class BulkAddDialog(QDialog):
 
   def init_ui(self):
     self.setWindowTitle("Bulk Add Vocabulary")
-    self.resize(480, 380)
+    self.resize(480, 420)
 
     layout = QVBoxLayout(self)
     layout.setContentsMargins(20, 20, 20, 20)
@@ -105,16 +111,16 @@ class BulkAddDialog(QDialog):
     layout.addWidget(title)
 
     instructions = QLabel(
-        "Enter word and translation pairs, one per line.\n"
-        "Supported formats: word,translation  OR  word - translation  OR  "
-        "word\ttranslation"
+        "Enter word, translation, and optional tag per line.\n"
+        "Formats: word,translation,tag  OR  word - translation - tag\n"
+        "(If no tag is given, defaults to 'General')"
     )
     instructions.setStyleSheet("font-size: 12px; color: gray;")
     layout.addWidget(instructions)
 
     self.text_edit = QTextEdit()
     self.text_edit.setPlaceholderText(
-        "apple, apfel\nhouse - haus\ndog\tHund\ncat, katze"
+        "apple, apfel, Food\nhouse - haus - Living\ndog\tHund\tAnimals"
     )
     layout.addWidget(self.text_edit)
 
@@ -142,30 +148,31 @@ class BulkAddDialog(QDialog):
       parts = None
       for sep in [",", "\t", " - ", " – "]:
         if sep in line:
-          parts = line.split(sep, 1)
+          parts = line.split(sep)
           break
       if not parts and "-" in line:
-        parts = line.split("-", 1)
+        parts = line.split("-")
 
-      if parts and len(parts) == 2:
-        word = parts[0].strip()
-        translation = parts[1].strip()
-        if word and translation:
-          entries_to_insert.append((word, translation))
+      if parts:
+        parts = [p.strip() for p in parts if p.strip()]
+        if len(parts) >= 2:
+          word = parts[0]
+          translation = parts[1]
+          tag = parts[2] if len(parts) >= 3 else "General"
+          entries_to_insert.append((word, translation, tag))
 
     if not entries_to_insert:
       QMessageBox.warning(
           self,
           "Warning",
-          "No valid word pairs found. Please check your format (e.g."
-          " word,translation).",
+          "No valid word pairs found. Please check your format.",
       )
       return
 
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
     cursor.executemany(
-        "INSERT INTO vocabulary (word, translation) VALUES (?, ?)",
+        "INSERT INTO vocabulary (word, translation, tag) VALUES (?, ?, ?)",
         entries_to_insert,
     )
     conn.commit()
@@ -176,6 +183,81 @@ class BulkAddDialog(QDialog):
         "Success",
         f"Successfully added {len(entries_to_insert)} new words in bulk!",
     )
+    self.accept()
+
+
+class TagFilterDialog(QDialog):
+  """Window to activate and deactivate tags for quizzes."""
+
+  def __init__(self, db_path, active_tags, parent=None):
+    super().__init__(parent)
+    self.db_path = db_path
+    self.active_tags = set(active_tags)
+    self.init_ui()
+
+  def init_ui(self):
+    self.setWindowTitle("Filter Quiz Tags")
+    self.resize(350, 400)
+
+    layout = QVBoxLayout(self)
+    layout.setContentsMargins(20, 20, 20, 20)
+    layout.setSpacing(12)
+
+    title = QLabel("Select Active Quiz Tags")
+    title.setStyleSheet("font-size: 16px; font-weight: bold;")
+    layout.addWidget(title)
+
+    scroll = QScrollArea()
+    scroll.setWidgetResizable(True)
+    scroll_content = QWidget()
+    self.scroll_layout = QVBoxLayout(scroll_content)
+
+    conn = sqlite3.connect(self.db_path)
+    cursor = conn.cursor()
+    cursor.execute("SELECT DISTINCT tag FROM vocabulary")
+    all_tags = [row[0] for row in cursor.fetchall()]
+    conn.close()
+
+    self.checkboxes = {}
+    if not all_tags:
+      self.scroll_layout.addWidget(QLabel("No tags found in database."))
+    else:
+      for tag in sorted(all_tags):
+        cb = QCheckBox(tag)
+        cb.setChecked(tag in self.active_tags)
+        self.checkboxes[tag] = cb
+        self.scroll_layout.addWidget(cb)
+
+    self.scroll_layout.addStretch()
+    scroll.setWidget(scroll_content)
+    layout.addWidget(scroll)
+
+    btn_layout = QHBoxLayout()
+    self.select_all_btn = QPushButton("Select All")
+    self.select_all_btn.clicked.connect(self.select_all)
+    self.deselect_all_btn = QPushButton("Deselect All")
+    self.deselect_all_btn.clicked.connect(self.deselect_all)
+    btn_layout.addWidget(self.select_all_btn)
+    btn_layout.addWidget(self.deselect_all_btn)
+    layout.addLayout(btn_layout)
+
+    self.apply_btn = QPushButton("Apply Filters")
+    self.apply_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.apply_btn.clicked.connect(self.save_filters)
+    layout.addWidget(self.apply_btn)
+
+  def select_all(self):
+    for cb in self.checkboxes.values():
+      cb.setChecked(True)
+
+  def deselect_all(self):
+    for cb in self.checkboxes.values():
+      cb.setChecked(False)
+
+  def save_filters(self):
+    self.active_tags = [
+        tag for tag, cb in self.checkboxes.items() if cb.isChecked()
+    ]
     self.accept()
 
 
@@ -230,12 +312,12 @@ class DeleteDialog(QDialog):
     self.word_combo.clear()
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
-    cursor.execute("SELECT id, word, translation FROM vocabulary")
+    cursor.execute("SELECT id, word, translation, tag FROM vocabulary")
     self.words_data = cursor.fetchall()
     conn.close()
 
-    for row_id, word, trans in self.words_data:
-      self.word_combo.addItem(f"{word} — {trans}", row_id)
+    for row_id, word, trans, tag in self.words_data:
+      self.word_combo.addItem(f"[{tag}] {word} — {trans}", row_id)
 
   def delete_single_word(self):
     if self.word_combo.count() == 0:
@@ -376,6 +458,7 @@ class VocabApp(QWidget):
   def __init__(self):
     super().__init__()
     self.init_db()
+    self.active_tags = self.get_all_tags()  # By default, all tags active
     self.init_ui()
     self.load_quiz_question()
 
@@ -398,16 +481,31 @@ class VocabApp(QWidget):
         CREATE TABLE IF NOT EXISTS vocabulary (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             word TEXT NOT NULL,
-            translation TEXT NOT NULL
+            translation TEXT NOT NULL,
+            tag TEXT DEFAULT 'General'
         )
     """
     )
+    # Migration check if table existed without 'tag' column
+    cursor.execute("PRAGMA table_info(vocabulary)")
+    columns = [col[1] for col in cursor.fetchall()]
+    if "tag" not in columns:
+      cursor.execute("ALTER TABLE vocabulary ADD COLUMN tag TEXT DEFAULT 'General'")
+
     conn.commit()
     conn.close()
 
+  def get_all_tags(self):
+    conn = sqlite3.connect(self.db_path)
+    cursor = conn.cursor()
+    cursor.execute("SELECT DISTINCT tag FROM vocabulary")
+    tags = [row[0] for row in cursor.fetchall()]
+    conn.close()
+    return tags if tags else ["General"]
+
   def init_ui(self):
     self.setWindowTitle("KoLearn")
-    self.resize(830, 620)
+    self.resize(880, 620)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -451,6 +549,10 @@ class VocabApp(QWidget):
     self.open_bulk_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.open_bulk_btn.clicked.connect(self.open_bulk_add_window)
 
+    self.open_filter_btn = QPushButton("Filter Tags")
+    self.open_filter_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.open_filter_btn.clicked.connect(self.open_tag_filter_window)
+
     self.open_delete_btn = QPushButton("Delete Options")
     self.open_delete_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.open_delete_btn.clicked.connect(self.open_delete_window)
@@ -459,7 +561,6 @@ class VocabApp(QWidget):
     self.show_words_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.show_words_btn.clicked.connect(self.show_words_view)
 
-    # Added JSON export button
     self.export_btn = QPushButton("export database")
     self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.export_btn.clicked.connect(self.export_database)
@@ -470,6 +571,7 @@ class VocabApp(QWidget):
 
     action_layout.addWidget(self.open_add_btn)
     action_layout.addWidget(self.open_bulk_btn)
+    action_layout.addWidget(self.open_filter_btn)
     action_layout.addWidget(self.open_delete_btn)
     action_layout.addWidget(self.show_words_btn)
     action_layout.addWidget(self.export_btn)
@@ -526,8 +628,8 @@ class VocabApp(QWidget):
     self.table_page = QWidget()
     table_layout = QVBoxLayout(self.table_page)
     self.table = QTableWidget()
-    self.table.setColumnCount(2)
-    self.table.setHorizontalHeaderLabels(["Word", "Translation"])
+    self.table.setColumnCount(3)
+    self.table.setHorizontalHeaderLabels(["Word", "Translation", "Tag"])
     self.table.horizontalHeader().setSectionResizeMode(
         QHeaderView.ResizeMode.Stretch
     )
@@ -604,35 +706,46 @@ class VocabApp(QWidget):
   def load_quiz_question(self):
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
-    cursor.execute("SELECT word, translation FROM vocabulary")
+
+    if self.active_tags:
+      placeholders = ",".join(["?"] * len(self.active_tags))
+      cursor.execute(
+          f"SELECT word, translation, tag FROM vocabulary WHERE tag IN"
+          f" ({placeholders})",
+          tuple(self.active_tags),
+      )
+    else:
+      cursor.execute("SELECT word, translation, tag FROM vocabulary WHERE 1=0")
+
     self.all_vocab = cursor.fetchall()
     conn.close()
 
     if not self.all_vocab:
       self.prompt_label.setText(
-          "No vocabulary found!\nPlease click 'add new word' or 'bulk add"
-          " words'."
+          "No vocabulary found for active tags!\nPlease check 'Filter Tags' or"
+          " add words."
       )
       self.choices_widget.hide()
       self.free_text_widget.hide()
       return
 
     self.current_target = random.choice(self.all_vocab)
-    word, translation = self.current_target
+    word, translation, tag = self.current_target
 
     if self.current_mode == "4-Words":
       if len(self.all_vocab) < 4:
         self.prompt_label.setText(
-            "Please add at least 4 words\nto use 4-Words mode."
+            "Please add at least 4 words\nmatching active tags to use 4-Words"
+            " mode."
         )
         self.choices_widget.hide()
         return
 
       self.choices_widget.show()
       self.free_text_widget.hide()
-      self.prompt_label.setText(f"Translate: {word}")
+      self.prompt_label.setText(f"Translate: {word}  [{tag}]")
 
-      incorrects = [t for w, t in self.all_vocab if t != translation]
+      incorrects = [t for w, t, g in self.all_vocab if t != translation]
       sampled_incorrects = random.sample(
           incorrects, min(3, len(incorrects))
       )
@@ -656,7 +769,7 @@ class VocabApp(QWidget):
     else:
       self.free_text_widget.show()
       self.choices_widget.hide()
-      self.prompt_label.setText(f"Translate: {word}")
+      self.prompt_label.setText(f"Translate: {word}  [{tag}]")
       self.free_input.clear()
       self.free_input.setEnabled(True)
       if self.is_dark_mode:
@@ -728,14 +841,15 @@ class VocabApp(QWidget):
     self.table.setRowCount(0)
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
-    cursor.execute("SELECT word, translation FROM vocabulary")
+    cursor.execute("SELECT word, translation, tag FROM vocabulary")
     rows = cursor.fetchall()
     conn.close()
 
-    for row_idx, (word, translation) in enumerate(rows):
+    for row_idx, (word, translation, tag) in enumerate(rows):
       self.table.insertRow(row_idx)
       self.table.setItem(row_idx, 0, QTableWidgetItem(word))
       self.table.setItem(row_idx, 1, QTableWidgetItem(translation))
+      self.table.setItem(row_idx, 2, QTableWidgetItem(tag))
 
     self.stack.setCurrentIndex(1)
 
@@ -746,20 +860,28 @@ class VocabApp(QWidget):
   def open_add_window(self):
     dialog = AddWordDialog(self.db_path, self)
     if dialog.exec():
+      self.active_tags = self.get_all_tags()
       self.load_quiz_question()
 
   def open_bulk_add_window(self):
     dialog = BulkAddDialog(self.db_path, self)
     if dialog.exec():
+      self.active_tags = self.get_all_tags()
+      self.load_quiz_question()
+
+  def open_tag_filter_window(self):
+    dialog = TagFilterDialog(self.db_path, self.active_tags, self)
+    if dialog.exec():
+      self.active_tags = dialog.active_tags
       self.load_quiz_question()
 
   def open_delete_window(self):
     dialog = DeleteDialog(self.db_path, self)
     if dialog.exec():
+      self.active_tags = self.get_all_tags()
       self.load_quiz_question()
 
   def export_database(self):
-    """Exports all vocabulary entries from the database to a JSON file."""
     file_path, _ = QFileDialog.getSaveFileName(
         self,
         "Export Database as JSON",
@@ -774,11 +896,11 @@ class VocabApp(QWidget):
     try:
       conn = sqlite3.connect(self.db_path)
       cursor = conn.cursor()
-      cursor.execute("SELECT word, translation FROM vocabulary")
+      cursor.execute("SELECT word, translation, tag FROM vocabulary")
       rows = cursor.fetchall()
       conn.close()
 
-      vocab_list = [{"word": w, "translation": t} for w, t in rows]
+      vocab_list = [{"word": w, "translation": t, "tag": g} for w, t, g in rows]
       export_data = {
           "total_entries": len(vocab_list),
           "vocabulary": vocab_list,
