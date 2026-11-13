@@ -14,7 +14,7 @@ from PyQt6.QtCore import (
     Qt,
     QTimer,
 )
-from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
+from PyQt6.QtGui import QBrush, QColor, QFont, QIcon, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -604,6 +604,15 @@ class VocabApp(QWidget):
   def init_ui(self):
     self.setWindowTitle("KoLearn")
     self.resize(780, 620)
+
+    # Set window taskbar icon if icon.ico exists locally
+    if getattr(sys, "frozen", False):
+      base_path = os.path.dirname(sys.executable)
+    else:
+      base_path = os.path.dirname(os.path.abspath(__file__))
+    icon_path = os.path.join(base_path, "icon.ico")
+    if os.path.exists(icon_path):
+      self.setWindowIcon(QIcon(icon_path))
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
