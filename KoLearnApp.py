@@ -756,6 +756,13 @@ class VocabApp(QWidget):
     self.is_dark_mode = False
     self.apply_theme()
 
+  def keyPressEvent(self, event):
+    """Listens for the ESC key when the words table view is displayed."""
+    if event.key() == Qt.Key.Key_Escape and self.stack.currentIndex() == 1:
+      self.show_quiz_view()
+    else:
+      super().keyPressEvent(event)
+
   def toggle_floating_menu(self):
     if self.menu_just_closed:
       self.menu_just_closed = False
@@ -797,7 +804,7 @@ class VocabApp(QWidget):
     self.anim_fade_out = QPropertyAnimation(
         self.menu_anim_effect, b"opacity"
     )
-    self.anim_fade_out.setDuration(70)
+    self.anim_fade_out.setDuration(120)
     self.anim_fade_out.setStartValue(1.0)
     self.anim_fade_out.setEndValue(0.0)
 
@@ -810,7 +817,7 @@ class VocabApp(QWidget):
     self.anim_fade_in = QPropertyAnimation(
         self.menu_anim_effect, b"opacity"
     )
-    self.anim_fade_in.setDuration(70)
+    self.anim_fade_in.setDuration(120)
     self.anim_fade_in.setStartValue(0.0)
     self.anim_fade_in.setEndValue(1.0)
 
