@@ -652,8 +652,8 @@ class VocabApp(QWidget):
     self.mode_btn.setMinimumHeight(42)
     self.mode_btn.clicked.connect(self.toggle_quiz_mode)
 
-    # 3rd Button: Dropdown Menu Button ("≡" three horizontal parallel lines)
-    self.menu_btn = QPushButton("≡")
+    # 3rd Button: Dropdown Menu Button ("▼" down arrow pointing downwards, centered)
+    self.menu_btn = QPushButton("▼")
     self.menu_btn.setToolTip("Vocabulary Menu")
     self.menu_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.menu_btn.setMinimumHeight(42)
@@ -786,7 +786,7 @@ class VocabApp(QWidget):
         on_close=self.on_menu_closed_callback,
     )
 
-    self.animate_menu_icon("⌄")
+    self.animate_menu_icon("▲")
 
     btn_pos = self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft())
     self.cloud_menu.move(btn_pos.x(), btn_pos.y() + 6)
@@ -795,7 +795,7 @@ class VocabApp(QWidget):
   def on_menu_closed_callback(self):
     self.menu_just_closed = True
     QTimer.singleShot(150, lambda: setattr(self, "menu_just_closed", False))
-    self.animate_menu_icon("≡")
+    self.animate_menu_icon("▼")
 
   def animate_menu_icon(self, target_text):
     self.menu_anim_effect = QGraphicsOpacityEffect(self.menu_btn)
@@ -1179,9 +1179,10 @@ class VocabApp(QWidget):
                     background-color: #0098ff;
                 }
                 QPushButton#MenuButton {
-                    font-size: 20px;
+                    font-size: 16px;
                     font-weight: bold;
-                    letter-spacing: 2px;
+                    text-align: center;
+                    padding: 0px;
                 }
                 QTableWidget {
                     background-color: #252526;
@@ -1242,9 +1243,10 @@ class VocabApp(QWidget):
                     background-color: #0077ed;
                 }
                 QPushButton#MenuButton {
-                    font-size: 20px;
+                    font-size: 16px;
                     font-weight: bold;
-                    letter-spacing: 2px;
+                    text-align: center;
+                    padding: 0px;
                 }
                 QTableWidget {
                     background-color: #ffffff;
