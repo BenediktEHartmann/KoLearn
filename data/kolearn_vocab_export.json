@@ -1,0 +1,49 @@
+{
+    "total_entries": 11,
+    "vocabulary": [
+        {
+            "word": "tea",
+            "translation": "차"
+        },
+        {
+            "word": "milk",
+            "translation": "우유"
+        },
+        {
+            "word": "juice",
+            "translation": "주스"
+        },
+        {
+            "word": "bread",
+            "translation": "빵"
+        },
+        {
+            "word": "water",
+            "translation": "물"
+        },
+        {
+            "word": "coffee",
+            "translation": "커피"
+        },
+        {
+            "word": "sandwich",
+            "translation": "샌드위치"
+        },
+        {
+            "word": "watermelon",
+            "translation": "수방"
+        },
+        {
+            "word": "apple",
+            "translation": "사과"
+        },
+        {
+            "word": "strawberry",
+            "translation": "딸기"
+        },
+        {
+            "word": "shop",
+            "translation": "가게"
+        }
+    ]
+}

@@ -1,15 +1,17 @@
 import ctypes
+import json
 import os
 import platform
 import random
 import sqlite3
 import sys
-from PyQt6.QtCore import Qt, QRect, QTimer
+from PyQt6.QtCore import QRect, Qt, QTimer
 from PyQt6.QtGui import QBrush, QColor, QFont, QPainter, QPen
 from PyQt6.QtWidgets import (
     QApplication,
     QComboBox,
     QDialog,
+    QFileDialog,
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
@@ -379,18 +381,15 @@ class VocabApp(QWidget):
 
   def init_db(self):
     """Initializes the SQLite database inside the './data' relative to the .exe or script."""
-    # Check if the application is run as a compiled executable (.exe)
     if getattr(sys, "frozen", False):
       base_path = os.path.dirname(sys.executable)
     else:
       base_path = os.path.dirname(os.path.abspath(__file__))
 
-    # Requirements 8 & 9: Create 'data' folder relative to the executable path
     data_dir = os.path.join(base_path, "data")
     if not os.path.exists(data_dir):
       os.makedirs(data_dir)
 
-    # Requirements 5 & 6: SQLite3 library and 'vocab.db' database name
     self.db_path = os.path.join(data_dir, "vocab.db")
     conn = sqlite3.connect(self.db_path)
     cursor = conn.cursor()
@@ -405,9 +404,10 @@ class VocabApp(QWidget):
     )
     conn.commit()
     conn.close()
+
   def init_ui(self):
     self.setWindowTitle("KoLearn")
-    self.resize(780, 620)
+    self.resize(830, 620)
 
     main_layout = QVBoxLayout(self)
     main_layout.setContentsMargins(25, 25, 25, 25)
@@ -420,7 +420,6 @@ class VocabApp(QWidget):
 
     top_layout.addStretch()
 
-    # Fixed rendering and styling for theme toggle button to prevent clipping
     self.theme_btn = QPushButton("🌙")
     self.theme_btn.setToolTip("Switch to Dark Mode")
     self.theme_btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -460,6 +459,11 @@ class VocabApp(QWidget):
     self.show_words_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.show_words_btn.clicked.connect(self.show_words_view)
 
+    # Added JSON export button
+    self.export_btn = QPushButton("export database")
+    self.export_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+    self.export_btn.clicked.connect(self.export_database)
+
     self.mode_btn = QPushButton("Mode: 4-Words")
     self.mode_btn.setCursor(Qt.CursorShape.PointingHandCursor)
     self.mode_btn.clicked.connect(self.toggle_quiz_mode)
@@ -468,6 +472,7 @@ class VocabApp(QWidget):
     action_layout.addWidget(self.open_bulk_btn)
     action_layout.addWidget(self.open_delete_btn)
     action_layout.addWidget(self.show_words_btn)
+    action_layout.addWidget(self.export_btn)
     action_layout.addWidget(self.mode_btn)
     main_layout.addLayout(action_layout)
 
@@ -752,6 +757,45 @@ class VocabApp(QWidget):
     dialog = DeleteDialog(self.db_path, self)
     if dialog.exec():
       self.load_quiz_question()
+
+  def export_database(self):
+    """Exports all vocabulary entries from the database to a JSON file."""
+    file_path, _ = QFileDialog.getSaveFileName(
+        self,
+        "Export Database as JSON",
+        os.path.join(
+            os.path.dirname(self.db_path), "kolearn_vocab_export.json"
+        ),
+        "JSON Files (*.json);;All Files (*)",
+    )
+    if not file_path:
+      return
+
+    try:
+      conn = sqlite3.connect(self.db_path)
+      cursor = conn.cursor()
+      cursor.execute("SELECT word, translation FROM vocabulary")
+      rows = cursor.fetchall()
+      conn.close()
+
+      vocab_list = [{"word": w, "translation": t} for w, t in rows]
+      export_data = {
+          "total_entries": len(vocab_list),
+          "vocabulary": vocab_list,
+      }
+
+      with open(file_path, "w", encoding="utf-8") as f:
+        json.dump(export_data, f, ensure_ascii=False, indent=4)
+
+      QMessageBox.information(
+          self,
+          "Success",
+          f"Successfully exported {len(vocab_list)} entries to:\n{file_path}",
+      )
+    except Exception as e:
+      QMessageBox.critical(
+          self, "Export Error", f"Failed to export database: {e}"
+      )
 
   def toggle_theme(self):
     self.is_dark_mode = not self.is_dark_mode
