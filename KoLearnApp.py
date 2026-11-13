@@ -6,6 +6,7 @@ import random
 import sqlite3
 import sys
 from PyQt6.QtCore import (
+    QEasingCurve,
     QParallelAnimationGroup,
     QPropertyAnimation,
     QRect,
@@ -798,15 +799,19 @@ class VocabApp(QWidget):
     self.animate_menu_icon("▼")
 
   def animate_menu_icon(self, target_text):
+    # Logarithmic/Exponential fade transition curves for ultra-smooth perceptual fading
     self.menu_anim_effect = QGraphicsOpacityEffect(self.menu_btn)
     self.menu_btn.setGraphicsEffect(self.menu_anim_effect)
 
     self.anim_fade_out = QPropertyAnimation(
         self.menu_anim_effect, b"opacity"
     )
-    self.anim_fade_out.setDuration(120)
+    self.anim_fade_out.setDuration(90)
     self.anim_fade_out.setStartValue(1.0)
     self.anim_fade_out.setEndValue(0.0)
+    self.anim_fade_out.setEasingCurve(
+        QEasingCurve.Type.InExpo
+    )  # Logarithmic-like exponential acceleration out
 
     def swap_text_and_fade_in():
       self.menu_btn.setText(target_text)
@@ -817,9 +822,12 @@ class VocabApp(QWidget):
     self.anim_fade_in = QPropertyAnimation(
         self.menu_anim_effect, b"opacity"
     )
-    self.anim_fade_in.setDuration(120)
+    self.anim_fade_in.setDuration(90)
     self.anim_fade_in.setStartValue(0.0)
     self.anim_fade_in.setEndValue(1.0)
+    self.anim_fade_in.setEasingCurve(
+        QEasingCurve.Type.OutExpo
+    )  # Logarithmic-like exponential deceleration in
 
     self.anim_fade_out.start()
 
