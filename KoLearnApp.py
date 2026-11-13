@@ -377,7 +377,7 @@ class DeleteDialog(QDialog):
 class FloatingCloudMenu(QWidget):
   """Custom transparent popup menu with sequential stagger animation."""
 
-  def __init__(self, actions, parent=None, is_dark_mode=False):
+  def __init__(self, actions, parent=None, is_dark_mode=False, on_close=None):
     super().__init__(parent)
     self.setWindowFlags(
         Qt.WindowType.Popup
@@ -386,6 +386,7 @@ class FloatingCloudMenu(QWidget):
     )
     self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
     self.is_dark_mode = is_dark_mode
+    self.on_close_callback = on_close
 
     layout = QVBoxLayout(self)
     layout.setContentsMargins(4, 4, 4, 4)
@@ -395,13 +396,11 @@ class FloatingCloudMenu(QWidget):
     for text, callback in actions:
       btn = QPushButton(text, self)
       btn.setCursor(Qt.CursorShape.PointingHandCursor)
-      # Wrap callback to close popup upon selection
       btn.clicked.connect(
           lambda checked, cb=callback: [self.close(), cb()]
       )
       self.style_button(btn)
 
-      # Opacity effect for stagger animation
       effect = QGraphicsOpacityEffect(btn)
       effect.setOpacity(0.0)
       btn.setGraphicsEffect(effect)
@@ -449,15 +448,19 @@ class FloatingCloudMenu(QWidget):
 
   def showEvent(self, event):
     super().showEvent(event)
-    # Staggered sequential animation from top to bottom
     self.anim_group = QSequentialAnimationGroup(self)
     for effect in self.effects:
       anim = QPropertyAnimation(effect, b"opacity")
-      anim.setDuration(90)
+      anim.setDuration(80)
       anim.setStartValue(0.0)
       anim.setEndValue(1.0)
       self.anim_group.addAnimation(anim)
     self.anim_group.start()
+
+  def closeEvent(self, event):
+    if self.on_close_callback:
+      self.on_close_callback()
+    super().closeEvent(event)
 
 
 class KeyboardGraphicWidget(QWidget):
@@ -554,6 +557,7 @@ class VocabApp(QWidget):
     super().__init__()
     self.init_db()
     self.active_tags = self.get_all_tags()
+    self.cloud_menu = None
     self.init_ui()
     self.load_quiz_question()
 
@@ -656,7 +660,7 @@ class VocabApp(QWidget):
     self.menu_btn.setMinimumHeight(42)
     self.menu_btn.setMinimumWidth(50)
     self.menu_btn.setObjectName("MenuButton")
-    self.menu_btn.clicked.connect(self.show_floating_menu)
+    self.menu_btn.clicked.connect(self.toggle_floating_menu)
 
     action_layout.addWidget(self.open_filter_btn)
     action_layout.addWidget(self.mode_btn)
@@ -753,7 +757,11 @@ class VocabApp(QWidget):
     self.is_dark_mode = False
     self.apply_theme()
 
-  def show_floating_menu(self):
+  def toggle_floating_menu(self):
+    if self.cloud_menu and self.cloud_menu.isVisible():
+      self.cloud_menu.close()
+      return
+
     actions = [
         ("add new word", self.open_add_window),
         ("bulk add words", self.open_bulk_add_window),
@@ -762,11 +770,47 @@ class VocabApp(QWidget):
         ("export database", self.export_database),
     ]
     self.cloud_menu = FloatingCloudMenu(
-        actions, self, is_dark_mode=self.is_dark_mode
+        actions,
+        self,
+        is_dark_mode=self.is_dark_mode,
+        on_close=self.on_menu_closed_callback,
     )
+
+    # Animate icon change to down-pointing arrow
+    self.animate_menu_icon("⌄")
+
     btn_pos = self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft())
     self.cloud_menu.move(btn_pos.x(), btn_pos.y() + 6)
     self.cloud_menu.show()
+
+  def on_menu_closed_callback(self):
+    self.animate_menu_icon("≡")
+
+  def animate_menu_icon(self, target_text):
+    self.menu_anim_effect = QGraphicsOpacityEffect(self.menu_btn)
+    self.menu_btn.setGraphicsEffect(self.menu_anim_effect)
+
+    self.anim_fade_out = QPropertyAnimation(
+        self.menu_anim_effect, b"opacity"
+    )
+    self.anim_fade_out.setDuration(70)
+    self.anim_fade_out.setStartValue(1.0)
+    self.anim_fade_out.setEndValue(0.0)
+
+    def swap_text_and_fade_in():
+      self.menu_btn.setText(target_text)
+      self.anim_fade_in.start()
+
+    self.anim_fade_out.finished.connect(swap_text_and_fade_in)
+
+    self.anim_fade_in = QPropertyAnimation(
+        self.menu_anim_effect, b"opacity"
+    )
+    self.anim_fade_in.setDuration(70)
+    self.anim_fade_in.setStartValue(0.0)
+    self.anim_fade_in.setEndValue(1.0)
+
+    self.anim_fade_out.start()
 
   def on_table_item_changed(self, item):
     if self.is_updating_table:
