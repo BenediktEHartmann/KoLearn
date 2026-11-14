@@ -56,7 +56,6 @@ GOOD, BAD = "#28a745", "#dc3545"
 HEADING_QSS = "font-size: 16px; font-weight: bold;"
 INPUT_PAD = "padding: 5px 10px; "
 
-# One palette per theme (False = light, True = dark); shared by all widgets.
 _KEYS = "bg fg border input accent hover table grid header corner panel".split()
 THEMES = {
     False: dict(zip(_KEYS, "#f8f9fa #212529 #ced4da #ffffff #0071e3 #0077ed"
@@ -101,7 +100,6 @@ THEME_BTN_QSS = (
     "QPushButton:hover { background-color: rgba(128, 128, 128, 40); }"
 )
 
-# Windows language id -> (name, row 2, row 3, row 4); the number row is shared.
 KB_LAYOUTS = {
     0x0407: ("German", "QWERTZUIOPÜ", "ASDFGHJKLÖÄ", "YXCVBNM"),
     0x040C: ("French", "AZERTYUIOP", "QSDFGHJKLM", "WXCVBN"),
@@ -112,7 +110,6 @@ KB_DEFAULT = ("English", "QWERTYUIOP", "ASDFGHJKL", "ZXCVBNM")
 
 # ------------------------------------------------------------------- helpers
 def open_db():
-  """Opens (and if needed creates/migrates) the vocabulary database."""
   os.makedirs(DATA_DIR, exist_ok=True)
   conn = sqlite3.connect(DB_PATH)
   with conn:
@@ -147,7 +144,6 @@ def field_style(bg, fg, border, bold=False, extra=""):
 
 
 def parse_line(line):
-  """Parses 'word, translation[, tag]' (separators: , tab ' - ' ' – ' -)."""
   line = line.strip()
   for sep in (",", "\t", " - ", " – ", "-"):
     if sep in line:
@@ -159,19 +155,16 @@ def parse_line(line):
 
 
 def get_keyboard_lang_id():
-  """Language id of the foreground window's keyboard layout (Windows only)."""
   try:
     user32 = ctypes.windll.user32
     thread_id = user32.GetWindowThreadProcessId(user32.GetForegroundWindow(), 0)
     return user32.GetKeyboardLayout(thread_id) & 0xFFFF
-  except Exception:  # not Windows, or the call failed -> assume English
+  except Exception:
     return 0x0409
 
 
 # ------------------------------------------------------------------- dialogs
 class BaseDialog(QDialog):
-  """Dialog with a bold heading, a vertical layout and the shared DB connection."""
-
   def __init__(self, conn, parent, title, heading, size, spacing=12):
     super().__init__(parent)
     self.conn = conn
@@ -186,7 +179,6 @@ class BaseDialog(QDialog):
 
 
 class AddWordDialog(BaseDialog):
-
   def __init__(self, conn, parent=None):
     super().__init__(conn, parent, "Add New Vocabulary", "Add New Word", (350, 240))
     self.inputs = []
@@ -214,7 +206,6 @@ class AddWordDialog(BaseDialog):
 
 
 class BulkAddDialog(BaseDialog):
-
   def __init__(self, conn, parent=None):
     super().__init__(conn, parent, "Bulk Add Vocabulary", "Bulk Add Words", (480, 420))
     info = QLabel(
@@ -253,8 +244,6 @@ class BulkAddDialog(BaseDialog):
 
 
 class TagFilterDialog(BaseDialog):
-  """Activate/deactivate tags for the quiz."""
-
   def __init__(self, conn, active_tags, parent=None):
     super().__init__(conn, parent, "Filter Quiz Tags", "Select Active Quiz Tags", (350, 400))
     self.active_tags = set(active_tags)
@@ -293,8 +282,6 @@ class TagFilterDialog(BaseDialog):
 
 
 class DeleteDialog(BaseDialog):
-  """Delete a single word or the whole vocabulary."""
-
   def __init__(self, conn, parent=None):
     super().__init__(conn, parent, "Delete Words", "Manage Deletion", (400, 300), 15)
 
@@ -351,8 +338,6 @@ class DeleteDialog(BaseDialog):
 
 # ------------------------------------------------------------- custom widgets
 class FloatingCloudMenu(QWidget):
-  """Transparent popup menu whose buttons fade in one after another."""
-
   def __init__(self, actions, parent, on_hide):
     super().__init__(parent)
     self.setWindowFlags(
@@ -401,8 +386,6 @@ class FloatingCloudMenu(QWidget):
 
 
 class KeyboardGraphicWidget(QWidget):
-  """Draws the keyboard layout of the active input language."""
-
   def __init__(self, theme):
     super().__init__()
     self.theme = theme
@@ -412,7 +395,7 @@ class KeyboardGraphicWidget(QWidget):
     self.setMinimumHeight(150)
 
   def set_language(self, lang_id):
-    if lang_id != self.lang_id:  # avoid needless repaints from the 1s timer
+    if lang_id != self.lang_id:
       self.lang_id = lang_id
       self.update()
 
@@ -450,12 +433,11 @@ class KeyboardGraphicWidget(QWidget):
 
 # ------------------------------------------------------------------ main app
 class VocabApp(QWidget):
-
   def __init__(self):
     super().__init__()
     self.conn = open_db()
     self.active_tags = self.get_all_tags()
-    self.free_text = False  # False = "4-Words" mode, True = "Free Text" mode
+    self.quiz_mode = 0  # 0: 4-Words, 1: Reverse 4-Words, 2: Free Text
     self.is_dark_mode = False
     self.menu_just_closed = False
     self.menu_icon = "▼"
@@ -467,7 +449,6 @@ class VocabApp(QWidget):
     rows = self.conn.execute("SELECT DISTINCT tag FROM vocabulary")
     return [r[0] for r in rows] or ["General"]
 
-  # ---------------------------------------------------------------- UI setup
   def init_ui(self):
     self.setWindowTitle("KoLearn")
     self.resize(780, 620)
@@ -479,7 +460,6 @@ class VocabApp(QWidget):
     main.setContentsMargins(25, 25, 25, 25)
     main.setSpacing(15)
 
-    # Header: title + theme toggle
     title = QLabel("KoLearn")
     title.setStyleSheet("font-size: 20px; font-weight: bold;")
     self.theme_btn = make_button("🌙", self.toggle_theme)
@@ -491,7 +471,6 @@ class VocabApp(QWidget):
     header.addWidget(self.theme_btn)
     main.addLayout(header)
 
-    # Toolbar: filter, quiz mode, dropdown menu
     self.mode_btn = make_button("Mode: 4-Words", self.toggle_quiz_mode, 42)
     self.menu_btn = make_button("▼", self.toggle_floating_menu, 42)
     self.menu_btn.setToolTip("Vocabulary Menu")
@@ -508,7 +487,6 @@ class VocabApp(QWidget):
     toolbar.addStretch()
     main.addLayout(toolbar)
 
-    # Dropdown menu + fade animation of its arrow icon (created once, reused)
     self.cloud_menu = FloatingCloudMenu(
         [
             ("add new word", partial(self.open_dialog, AddWordDialog)),
@@ -526,7 +504,6 @@ class VocabApp(QWidget):
     self.fade_in = self.make_fade(fx, 0.0, 1.0, QEasingCurve.Type.OutExpo)
     self.fade_out.finished.connect(self.swap_menu_icon)
 
-    # Page 0: quiz
     quiz_page = QWidget()
     quiz_layout = QVBoxLayout(quiz_page)
     quiz_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -558,7 +535,6 @@ class VocabApp(QWidget):
     quiz_layout.addWidget(self.free_text_widget)
     self.free_text_widget.hide()
 
-    # Page 1: editable word table + live search bar
     table_page = QWidget()
     table_layout = QVBoxLayout(table_page)
 
@@ -579,7 +555,6 @@ class VocabApp(QWidget):
     self.stack.addWidget(table_page)
     main.addWidget(self.stack)
 
-    # Keyboard layout graphic (polled once per second while visible)
     self.kb_graphic_widget = KeyboardGraphicWidget(THEMES[False])
     self.kb_graphic_widget.hide()
     main.addWidget(self.kb_graphic_widget)
@@ -608,15 +583,13 @@ class VocabApp(QWidget):
     return anim
 
   def keyPressEvent(self, event):
-    """ESC leaves the words table and returns to the quiz."""
     if event.key() == Qt.Key.Key_Escape and self.stack.currentIndex() == 1:
       self.show_quiz_view()
     else:
       super().keyPressEvent(event)
 
-  # ------------------------------------------------------------ dropdown menu
   def toggle_floating_menu(self):
-    if self.menu_just_closed:  # the click that dismissed the popup
+    if self.menu_just_closed:
       self.menu_just_closed = False
       return
     if self.cloud_menu.isVisible():
@@ -633,7 +606,6 @@ class VocabApp(QWidget):
     self.animate_menu_icon("▼")
 
   def animate_menu_icon(self, text):
-    """Fade the arrow out, swap its glyph, fade it back in."""
     self.menu_icon = text
     self.fade_in.stop()
     self.fade_out.start()
@@ -642,7 +614,6 @@ class VocabApp(QWidget):
     self.menu_btn.setText(self.menu_icon)
     self.fade_in.start()
 
-  # ------------------------------------------------------------------ dialogs
   def open_dialog(self, dialog_cls):
     if dialog_cls(self.conn, self).exec():
       self.active_tags = self.get_all_tags()
@@ -654,7 +625,6 @@ class VocabApp(QWidget):
       self.active_tags = dialog.active_tags
       self.load_quiz_question()
 
-  # ------------------------------------------------------------- words table
   def show_words_view(self):
     self.search_input.clear()
     self.load_table_data()
@@ -664,7 +634,7 @@ class VocabApp(QWidget):
     rows = self.conn.execute(
         "SELECT id, word, translation, tag FROM vocabulary"
     ).fetchall()
-    self.table.blockSignals(True)  # don't fire itemChanged while filling
+    self.table.blockSignals(True)
     self.table.setRowCount(len(rows))
     for r, (row_id, *values) in enumerate(rows):
       for c, value in enumerate(values):
@@ -707,7 +677,6 @@ class VocabApp(QWidget):
     self.load_quiz_question()
     self.stack.setCurrentIndex(0)
 
-  # ----------------------------------------------------------------- keyboard
   def toggle_keyboard_layout_display(self, checked):
     self.kb_graphic_widget.setVisible(checked)
     if checked:
@@ -719,12 +688,18 @@ class VocabApp(QWidget):
   def update_keyboard_layout_info(self):
     self.kb_graphic_widget.set_language(get_keyboard_lang_id())
 
-  # --------------------------------------------------------------------- quiz
   def toggle_quiz_mode(self):
-    self.free_text = not self.free_text
-    self.mode_btn.setText("Mode: Free Text" if self.free_text else "Mode: 4-Words")
-    self.choices_widget.setVisible(not self.free_text)
-    self.free_text_widget.setVisible(self.free_text)
+    self.quiz_mode = (self.quiz_mode + 1) % 3
+    if self.quiz_mode == 0:
+      self.mode_btn.setText("Mode: 4-Words")
+    elif self.quiz_mode == 1:
+      self.mode_btn.setText("Mode: Reverse 4-Words")
+    else:
+      self.mode_btn.setText("Mode: Free Text")
+
+    is_free = (self.quiz_mode == 2)
+    self.choices_widget.setVisible(not is_free)
+    self.free_text_widget.setVisible(is_free)
     self.load_quiz_question()
 
   def load_quiz_question(self):
@@ -736,30 +711,38 @@ class VocabApp(QWidget):
     count = self.conn.execute(count_query, tags).fetchone()[0]
 
     self.answer = None
-    if not count or (count < 4 and not self.free_text):
+    is_free = (self.quiz_mode == 2)
+    if not count or (count < 4 and not is_free):
       self.prompt_label.setText(
           "No vocabulary found for active tags!\n"
           "Please check 'Filter Tags' or add words."
           if not count
           else "Please add at least 4 words\n"
-          "matching active tags to use 4-Words mode."
+          "matching active tags to use choice modes."
       )
       self.choices_widget.hide()
       self.free_text_widget.hide()
       return
 
-    word, self.answer = self.conn.execute(
+    word, translation = self.conn.execute(
         f"SELECT word, translation FROM vocabulary {where}"
         " ORDER BY RANDOM() LIMIT 1",
         tags,
     ).fetchone()
-    self.prompt_label.setText(f"Translate: {word}")
-    self.choices_widget.setVisible(not self.free_text)
-    self.free_text_widget.setVisible(self.free_text)
+
+    if self.quiz_mode == 1:
+      self.prompt_label.setText(f"Find word for: {translation}")
+      self.answer = word
+    else:
+      self.prompt_label.setText(f"Translate: {word}")
+      self.answer = translation
+
+    self.choices_widget.setVisible(not is_free)
+    self.free_text_widget.setVisible(is_free)
 
     t = self.theme
     normal = field_style(t["input"], t["fg"], f"1px solid {t['border']}")
-    if self.free_text:
+    if is_free:
       self.free_input.clear()
       self.free_input.setEnabled(True)
       self.free_input.setStyleSheet(
@@ -768,9 +751,10 @@ class VocabApp(QWidget):
       self.free_input.setFocus()
       return
 
+    col = "word" if self.quiz_mode == 1 else "translation"
     wrong = self.conn.execute(
-        f"SELECT translation FROM vocabulary {where} AND translation != ?"
-        " GROUP BY translation ORDER BY RANDOM() LIMIT 3",
+        f"SELECT {col} FROM vocabulary {where} AND {col} != ?"
+        " GROUP BY {col} ORDER BY RANDOM() LIMIT 3".format(col=col),
         (*tags, self.answer),
     ).fetchall()
     choices = [r[0] for r in wrong] + [self.answer]
@@ -793,7 +777,7 @@ class VocabApp(QWidget):
 
   def check_free_text_answer(self):
     if self.answer is None or not self.free_input.isEnabled():
-      return  # no question loaded, or already answered
+      return
     given = self.free_input.text()
     correct = given.strip().lower() == self.answer.strip().lower()
     bg, fg, border = (
@@ -807,7 +791,6 @@ class VocabApp(QWidget):
       self.free_input.setText(f"{given} (Correct: {self.answer})")
     QTimer.singleShot(1500, self.load_quiz_question)
 
-  # ------------------------------------------------------------------- export
   def export_database(self):
     path, _ = QFileDialog.getSaveFileName(
         self,
@@ -833,7 +816,6 @@ class VocabApp(QWidget):
     except Exception as e:
       QMessageBox.critical(self, "Export Error", f"Failed to export database: {e}")
 
-  # -------------------------------------------------------------------- theme
   def toggle_theme(self):
     self.is_dark_mode = not self.is_dark_mode
     self.apply_theme()
