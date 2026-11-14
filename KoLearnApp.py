@@ -31,6 +31,7 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -56,6 +57,9 @@ GOOD, BAD = "#28a745", "#dc3545"
 HEADING_QSS = "font-size: 16px; font-weight: bold;"
 INPUT_PAD = "padding: 5px 10px; "
 
+# Index = quiz mode: 0 = 4-Words, 1 = Reverse 4-Words, 2 = Free Text
+QUIZ_MODES = ("4-Words", "Reverse 4-Words", "Free Text")
+
 _KEYS = "bg fg border input accent hover table grid header corner panel".split()
 THEMES = {
     False: dict(zip(_KEYS, "#f8f9fa #212529 #ced4da #ffffff #0071e3 #0077ed"
@@ -78,6 +82,10 @@ APP_QSS = Template("""
   QPushButton:hover { background-color: $hover; }
   QPushButton#MenuButton { font-size: 16px; font-weight: bold;
     text-align: center; padding: 0px; }
+  QMenu { background-color: $input; color: $fg; border: 1px solid $border;
+    border-radius: 6px; padding: 4px; }
+  QMenu::item { padding: 6px 24px; border-radius: 4px; }
+  QMenu::item:selected { background-color: $accent; color: white; }
   QTableWidget { background-color: $table; color: $fg; gridline-color: $grid;
     border: 1px solid $border; border-radius: 6px; }
   QHeaderView::section { background-color: $header; color: $fg; padding: 8px;
@@ -437,7 +445,7 @@ class VocabApp(QWidget):
     super().__init__()
     self.conn = open_db()
     self.active_tags = self.get_all_tags()
-    self.quiz_mode = 0  # 0: 4-Words, 1: Reverse 4-Words, 2: Free Text
+    self.quiz_mode = 0  # index into QUIZ_MODES
     self.is_dark_mode = False
     self.menu_just_closed = False
     self.menu_icon = "▼"
@@ -462,16 +470,29 @@ class VocabApp(QWidget):
 
     title = QLabel("KoLearn")
     title.setStyleSheet("font-size: 20px; font-weight: bold;")
+    self.quiz_label = QLabel(f"Current quiz: {QUIZ_MODES[self.quiz_mode]}")
+    self.quiz_label.setStyleSheet(HEADING_QSS)
     self.theme_btn = make_button("🌙", self.toggle_theme)
     self.theme_btn.setFixedSize(40, 40)
     self.theme_btn.setStyleSheet(THEME_BTN_QSS)
-    header = QHBoxLayout()
-    header.addWidget(title)
-    header.addStretch()
-    header.addWidget(self.theme_btn)
+
+    # Three equally stretched columns keep the quiz label centered.
+    header = QGridLayout()
+    header.addWidget(title, 0, 0, Qt.AlignmentFlag.AlignLeft)
+    header.addWidget(self.quiz_label, 0, 1, Qt.AlignmentFlag.AlignCenter)
+    header.addWidget(self.theme_btn, 0, 2, Qt.AlignmentFlag.AlignRight)
+    for col in range(3):
+      header.setColumnStretch(col, 1)
     main.addLayout(header)
 
-    self.mode_btn = make_button("Mode: 4-Words", self.toggle_quiz_mode, 42)
+    self.mode_btn = make_button("Choose Quiz", height=42)
+    quiz_menu = QMenu(self)
+    for mode, name in enumerate(QUIZ_MODES):
+      quiz_menu.addAction(name).triggered.connect(
+          lambda _, m=mode: self.set_quiz_mode(m)
+      )
+    self.mode_btn.setMenu(quiz_menu)
+
     self.menu_btn = make_button("▼", self.toggle_floating_menu, 42)
     self.menu_btn.setToolTip("Vocabulary Menu")
     self.menu_btn.setMinimumWidth(50)
@@ -688,19 +709,14 @@ class VocabApp(QWidget):
   def update_keyboard_layout_info(self):
     self.kb_graphic_widget.set_language(get_keyboard_lang_id())
 
-  def toggle_quiz_mode(self):
-    self.quiz_mode = (self.quiz_mode + 1) % 3
-    if self.quiz_mode == 0:
-      self.mode_btn.setText("Mode: 4-Words")
-    elif self.quiz_mode == 1:
-      self.mode_btn.setText("Mode: Reverse 4-Words")
-    else:
-      self.mode_btn.setText("Mode: Free Text")
-
-    is_free = (self.quiz_mode == 2)
+  def set_quiz_mode(self, mode):
+    self.quiz_mode = mode
+    self.quiz_label.setText(f"Current quiz: {QUIZ_MODES[mode]}")
+    is_free = (mode == 2)
     self.choices_widget.setVisible(not is_free)
     self.free_text_widget.setVisible(is_free)
-    self.load_quiz_question()
+    if self.stack.currentIndex() == 0:
+      self.load_quiz_question()
 
   def load_quiz_question(self):
     tags = tuple(self.active_tags)
