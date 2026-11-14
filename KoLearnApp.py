@@ -31,7 +31,6 @@ from PyQt6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
-    QMenu,
     QMessageBox,
     QPushButton,
     QScrollArea,
@@ -82,10 +81,6 @@ APP_QSS = Template("""
   QPushButton:hover { background-color: $hover; }
   QPushButton#MenuButton { font-size: 16px; font-weight: bold;
     text-align: center; padding: 0px; }
-  QMenu { background-color: $input; color: $fg; border: 1px solid $border;
-    border-radius: 6px; padding: 4px; }
-  QMenu::item { padding: 6px 24px; border-radius: 4px; }
-  QMenu::item:selected { background-color: $accent; color: white; }
   QTableWidget { background-color: $table; color: $fg; gridline-color: $grid;
     border: 1px solid $border; border-radius: 6px; }
   QHeaderView::section { background-color: $header; color: $fg; padding: 8px;
@@ -141,6 +136,15 @@ def make_button(text, slot=None, height=None):
   if height:
     btn.setMinimumHeight(height)
   return btn
+
+
+def make_fade(effect, start, end, curve):
+  anim = QPropertyAnimation(effect, b"opacity")
+  anim.setDuration(90)
+  anim.setStartValue(start)
+  anim.setEndValue(end)
+  anim.setEasingCurve(curve)
+  return anim
 
 
 def field_style(bg, fg, border, bold=False, extra=""):
@@ -393,6 +397,61 @@ class FloatingCloudMenu(QWidget):
     self.on_hide()
 
 
+class CloudMenuButton(QPushButton):
+  """Button that opens a FloatingCloudMenu below itself.
+
+  If `open_text` is given, the label fades over to it while the menu is open
+  (used for the ▼ / ▲ arrow); otherwise the label never changes.
+  """
+
+  def __init__(self, text, actions, parent, open_text=None, height=None):
+    super().__init__(text)
+    self.closed_text, self.open_text = text, open_text
+    self.pending_text = text
+    self.just_closed = False
+    self.setCursor(Qt.CursorShape.PointingHandCursor)
+    if height:
+      self.setMinimumHeight(height)
+    self.menu = FloatingCloudMenu(actions, parent, self.on_menu_closed)
+    self.clicked.connect(self.toggle_menu)
+
+    if open_text:
+      fx = QGraphicsOpacityEffect(self)
+      self.setGraphicsEffect(fx)
+      self.fade_out = make_fade(fx, 1.0, 0.0, QEasingCurve.Type.InExpo)
+      self.fade_in = make_fade(fx, 0.0, 1.0, QEasingCurve.Type.OutExpo)
+      self.fade_out.finished.connect(self.swap_label)
+
+  def toggle_menu(self):
+    # A click on the button also closes the popup; ignore the follow-up click.
+    if self.just_closed:
+      self.just_closed = False
+      return
+    if self.menu.isVisible():
+      self.menu.close()
+      return
+    self.animate_label(self.open_text)
+    pos = self.mapToGlobal(self.rect().bottomLeft())
+    self.menu.move(pos.x(), pos.y() + 6)
+    self.menu.show()
+
+  def on_menu_closed(self):
+    self.just_closed = True
+    QTimer.singleShot(150, lambda: setattr(self, "just_closed", False))
+    self.animate_label(self.closed_text)
+
+  def animate_label(self, text):
+    if not self.open_text:
+      return
+    self.pending_text = text
+    self.fade_in.stop()
+    self.fade_out.start()
+
+  def swap_label(self):
+    self.setText(self.pending_text)
+    self.fade_in.start()
+
+
 class KeyboardGraphicWidget(QWidget):
   def __init__(self, theme):
     super().__init__()
@@ -447,8 +506,6 @@ class VocabApp(QWidget):
     self.active_tags = self.get_all_tags()
     self.quiz_mode = 0  # index into QUIZ_MODES
     self.is_dark_mode = False
-    self.menu_just_closed = False
-    self.menu_icon = "▼"
     self.answer = None
     self.init_ui()
     self.load_quiz_question()
@@ -485,18 +542,29 @@ class VocabApp(QWidget):
       header.setColumnStretch(col, 1)
     main.addLayout(header)
 
-    self.mode_btn = make_button("Choose Quiz", height=42)
-    quiz_menu = QMenu(self)
-    for mode, name in enumerate(QUIZ_MODES):
-      quiz_menu.addAction(name).triggered.connect(
-          lambda _, m=mode: self.set_quiz_mode(m)
-      )
-    self.mode_btn.setMenu(quiz_menu)
-
-    self.menu_btn = make_button("▼", self.toggle_floating_menu, 42)
+    self.mode_btn = CloudMenuButton(
+        "Choose Quiz",
+        [(name, partial(self.set_quiz_mode, m)) for m, name in enumerate(QUIZ_MODES)],
+        self,
+        height=42,
+    )
+    self.menu_btn = CloudMenuButton(
+        "▼",
+        [
+            ("add new word", partial(self.open_dialog, AddWordDialog)),
+            ("bulk add words", partial(self.open_dialog, BulkAddDialog)),
+            ("delete words", partial(self.open_dialog, DeleteDialog)),
+            ("show words", self.show_words_view),
+            ("export database", self.export_database),
+        ],
+        self,
+        open_text="▲",
+        height=42,
+    )
     self.menu_btn.setToolTip("Vocabulary Menu")
     self.menu_btn.setMinimumWidth(50)
     self.menu_btn.setObjectName("MenuButton")
+
     toolbar = QHBoxLayout()
     toolbar.setSpacing(12)
     for widget in (
@@ -507,23 +575,6 @@ class VocabApp(QWidget):
       toolbar.addWidget(widget)
     toolbar.addStretch()
     main.addLayout(toolbar)
-
-    self.cloud_menu = FloatingCloudMenu(
-        [
-            ("add new word", partial(self.open_dialog, AddWordDialog)),
-            ("bulk add words", partial(self.open_dialog, BulkAddDialog)),
-            ("delete words", partial(self.open_dialog, DeleteDialog)),
-            ("show words", self.show_words_view),
-            ("export database", self.export_database),
-        ],
-        self,
-        self.on_menu_closed,
-    )
-    fx = QGraphicsOpacityEffect(self.menu_btn)
-    self.menu_btn.setGraphicsEffect(fx)
-    self.fade_out = self.make_fade(fx, 1.0, 0.0, QEasingCurve.Type.InExpo)
-    self.fade_in = self.make_fade(fx, 0.0, 1.0, QEasingCurve.Type.OutExpo)
-    self.fade_out.finished.connect(self.swap_menu_icon)
 
     quiz_page = QWidget()
     quiz_layout = QVBoxLayout(quiz_page)
@@ -594,46 +645,11 @@ class VocabApp(QWidget):
     )
     self.apply_theme()
 
-  @staticmethod
-  def make_fade(effect, start, end, curve):
-    anim = QPropertyAnimation(effect, b"opacity")
-    anim.setDuration(90)
-    anim.setStartValue(start)
-    anim.setEndValue(end)
-    anim.setEasingCurve(curve)
-    return anim
-
   def keyPressEvent(self, event):
     if event.key() == Qt.Key.Key_Escape and self.stack.currentIndex() == 1:
       self.show_quiz_view()
     else:
       super().keyPressEvent(event)
-
-  def toggle_floating_menu(self):
-    if self.menu_just_closed:
-      self.menu_just_closed = False
-      return
-    if self.cloud_menu.isVisible():
-      self.cloud_menu.close()
-      return
-    self.animate_menu_icon("▲")
-    pos = self.menu_btn.mapToGlobal(self.menu_btn.rect().bottomLeft())
-    self.cloud_menu.move(pos.x(), pos.y() + 6)
-    self.cloud_menu.show()
-
-  def on_menu_closed(self):
-    self.menu_just_closed = True
-    QTimer.singleShot(150, lambda: setattr(self, "menu_just_closed", False))
-    self.animate_menu_icon("▼")
-
-  def animate_menu_icon(self, text):
-    self.menu_icon = text
-    self.fade_in.stop()
-    self.fade_out.start()
-
-  def swap_menu_icon(self):
-    self.menu_btn.setText(self.menu_icon)
-    self.fade_in.start()
 
   def open_dialog(self, dialog_cls):
     if dialog_cls(self.conn, self).exec():
@@ -844,7 +860,8 @@ class VocabApp(QWidget):
     self.theme_btn.setText("☀️" if dark else "🌙")
     self.theme_btn.setToolTip("Switch to Light Mode" if dark else "Switch to Dark Mode")
     self.setStyleSheet(APP_QSS.substitute(self.theme))
-    self.cloud_menu.apply_theme(self.theme)
+    for btn in (self.mode_btn, self.menu_btn):
+      btn.menu.apply_theme(self.theme)
     self.kb_graphic_widget.set_theme(self.theme)
 
 
