@@ -7,6 +7,7 @@ import random
 import sqlite3
 import sys
 from functools import partial
+from itertools import zip_longest
 from string import Template
 
 from PyQt6.QtCore import (
@@ -55,9 +56,11 @@ YES = QMessageBox.StandardButton.Yes
 GOOD, BAD = "#28a745", "#dc3545"
 HEADING_QSS = "font-size: 16px; font-weight: bold;"
 INPUT_PAD = "padding: 5px 10px; "
+SEPARATORS = (",", "\t", " - ", " – ", "-")
 
 # Index = quiz mode: 0 = 4-Words, 1 = Reverse 4-Words, 2 = Free Text
 QUIZ_MODES = ("4-Words", "Reverse 4-Words", "Free Text")
+REVERSE, FREE_TEXT = 1, 2
 
 _KEYS = "bg fg border input accent hover table grid header corner panel".split()
 THEMES = {
@@ -123,7 +126,7 @@ def open_db():
                translation TEXT NOT NULL,
                tag TEXT DEFAULT 'General')"""
     )
-    if "tag" not in [c[1] for c in conn.execute("PRAGMA table_info(vocabulary)")]:
+    if "tag" not in {c[1] for c in conn.execute("PRAGMA table_info(vocabulary)")}:
       conn.execute("ALTER TABLE vocabulary ADD COLUMN tag TEXT DEFAULT 'General'")
   return conn
 
@@ -138,9 +141,9 @@ def make_button(text, slot=None, height=None):
   return btn
 
 
-def make_fade(effect, start, end, curve):
+def make_fade(effect, start, end, curve=QEasingCurve.Type.Linear, duration=90):
   anim = QPropertyAnimation(effect, b"opacity")
-  anim.setDuration(90)
+  anim.setDuration(duration)
   anim.setStartValue(start)
   anim.setEndValue(end)
   anim.setEasingCurve(curve)
@@ -155,15 +158,18 @@ def field_style(bg, fg, border, bold=False, extra=""):
   )
 
 
+RIGHT_STYLE = field_style(GOOD, "white", "none", True)
+WRONG_STYLE = field_style(BAD, "white", "none", True)
+
+
 def parse_line(line):
+  """Split 'word<sep>translation[<sep>tag]' into a tuple, or return None."""
   line = line.strip()
-  for sep in (",", "\t", " - ", " – ", "-"):
-    if sep in line:
-      parts = [p.strip() for p in line.split(sep) if p.strip()]
-      if len(parts) < 2:
-        return None
-      return parts[0], parts[1], parts[2] if len(parts) > 2 else "General"
-  return None
+  sep = next((s for s in SEPARATORS if s in line), None)
+  if sep is None:
+    return None
+  parts = list(filter(None, map(str.strip, line.split(sep))))
+  return tuple((parts + ["General"])[:3]) if len(parts) > 1 else None
 
 
 def get_keyboard_lang_id():
@@ -237,7 +243,7 @@ class BulkAddDialog(BaseDialog):
 
   def save_bulk_words(self):
     text = self.text_edit.toPlainText().strip()
-    entries = [e for e in map(parse_line, text.splitlines()) if e]
+    entries = list(filter(None, map(parse_line, text.splitlines())))
     if not entries:
       QMessageBox.warning(
           self,
@@ -258,18 +264,18 @@ class BulkAddDialog(BaseDialog):
 class TagFilterDialog(BaseDialog):
   def __init__(self, conn, active_tags, parent=None):
     super().__init__(conn, parent, "Filter Quiz Tags", "Select Active Quiz Tags", (350, 400))
-    self.active_tags = set(active_tags)
+    self.active_tags = active_tags
+    active = set(active_tags)
 
     content = QWidget()
     content_layout = QVBoxLayout(content)
-    tags = sorted(r[0] for r in conn.execute("SELECT DISTINCT tag FROM vocabulary"))
-    self.checkboxes = {}
+    tags = [r[0] for r in conn.execute("SELECT DISTINCT tag FROM vocabulary ORDER BY tag")]
     if not tags:
       content_layout.addWidget(QLabel("No tags found in database."))
+    self.checkboxes = {}
     for tag in tags:
-      cb = QCheckBox(tag)
-      cb.setChecked(tag in self.active_tags)
-      self.checkboxes[tag] = cb
+      cb = self.checkboxes[tag] = QCheckBox(tag)
+      cb.setChecked(tag in active)
       content_layout.addWidget(cb)
     content_layout.addStretch()
 
@@ -370,11 +376,7 @@ class FloatingCloudMenu(QWidget):
       btn = make_button(text, lambda _, cb=callback: (self.close(), cb()))
       effect = QGraphicsOpacityEffect(btn)
       btn.setGraphicsEffect(effect)
-      anim = QPropertyAnimation(effect, b"opacity")
-      anim.setDuration(80)
-      anim.setStartValue(0.0)
-      anim.setEndValue(1.0)
-      self.anim_group.addAnimation(anim)
+      self.anim_group.addAnimation(make_fade(effect, 0.0, 1.0, duration=80))
       layout.addWidget(btn)
       self.buttons.append(btn)
       self.effects.append(effect)
@@ -407,7 +409,6 @@ class CloudMenuButton(QPushButton):
   def __init__(self, text, actions, parent, open_text=None, height=None):
     super().__init__(text)
     self.closed_text, self.open_text = text, open_text
-    self.pending_text = text
     self.just_closed = False
     self.setCursor(Qt.CursorShape.PointingHandCursor)
     if height:
@@ -453,49 +454,53 @@ class CloudMenuButton(QPushButton):
 
 
 class KeyboardGraphicWidget(QWidget):
+  KEY_W, KEY_H, GAP = 32, 28, 4
+
   def __init__(self, theme):
     super().__init__()
-    self.theme = theme
-    self.lang_id = 0x0409
     self.title_font = QFont("Arial", 10, QFont.Weight.Bold)
     self.key_font = QFont("Arial", 9, QFont.Weight.Bold)
     self.setMinimumHeight(150)
+    self.lang_id = None
+    self.set_language(0x0409)
+    self.set_theme(theme)
 
   def set_language(self, lang_id):
     if lang_id != self.lang_id:
       self.lang_id = lang_id
+      # Resolve the layout once here instead of on every repaint.
+      self.layout_name, *letters = KB_LAYOUTS.get(lang_id, KB_DEFAULT)
+      self.key_rows = ("1234567890", *letters)
       self.update()
 
   def set_theme(self, theme):
-    self.theme = theme
+    self.colors = {
+        k: QColor(theme[k]) for k in ("panel", "input", "border", "fg", "accent")
+    }
     self.update()
 
   def paintEvent(self, event):
-    t = self.theme
-    bg, key_bg, border, text, accent = (
-        QColor(t[k]) for k in ("panel", "input", "border", "fg", "accent")
-    )
-    name, *letter_rows = KB_LAYOUTS.get(self.lang_id, KB_DEFAULT)
-
+    c = self.colors
     p = QPainter(self)
     p.setRenderHint(QPainter.RenderHint.Antialiasing)
-    p.fillRect(self.rect(), bg)
-    p.setPen(accent)
+    p.fillRect(self.rect(), c["panel"])
+    p.setPen(c["accent"])
     p.setFont(self.title_font)
-    p.drawText(10, 18, f"Keyboard layout: {name}")
+    p.drawText(10, 18, f"Keyboard layout: {self.layout_name}")
 
     p.setFont(self.key_font)
-    p.setBrush(key_bg)
-    key_w, key_h, gap = 32, 28, 4
-    for r, row in enumerate(("1234567890", *letter_rows)):
-      x0 = (self.width() - len(row) * (key_w + gap)) // 2
-      y = 30 + r * (key_h + gap)
-      for c, key in enumerate(row):
-        rect = QRect(x0 + c * (key_w + gap), y, key_w, key_h)
-        p.setPen(border)
+    p.setBrush(c["input"])
+    step = self.KEY_W + self.GAP
+    for r, row in enumerate(self.key_rows):
+      x0 = (self.width() - len(row) * step) // 2
+      y = 30 + r * (self.KEY_H + self.GAP)
+      for i, key in enumerate(row):
+        rect = QRect(x0 + i * step, y, self.KEY_W, self.KEY_H)
+        p.setPen(c["border"])
         p.drawRoundedRect(rect, 4, 4)
-        p.setPen(text)
+        p.setPen(c["fg"])
         p.drawText(rect, Qt.AlignmentFlag.AlignCenter, key)
+    p.end()
 
 
 # ------------------------------------------------------------------ main app
@@ -576,6 +581,7 @@ class VocabApp(QWidget):
     toolbar.addStretch()
     main.addLayout(toolbar)
 
+    # --- quiz page (visibility of the two answer widgets is set per question)
     quiz_page = QWidget()
     quiz_layout = QVBoxLayout(quiz_page)
     quiz_layout.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -605,8 +611,8 @@ class VocabApp(QWidget):
     free_layout.addWidget(self.free_input)
     free_layout.addWidget(make_button("Submit", self.check_free_text_answer, 45))
     quiz_layout.addWidget(self.free_text_widget)
-    self.free_text_widget.hide()
 
+    # --- table page
     table_page = QWidget()
     table_layout = QVBoxLayout(table_page)
 
@@ -683,14 +689,12 @@ class VocabApp(QWidget):
 
   def filter_words_table(self, text):
     query = text.strip().lower()
-    for row in range(self.table.rowCount()):
-      match = False
-      for col in range(3):
-        item = self.table.item(row, col)
-        if item and query in item.text().lower():
-          match = True
-          break
-      self.table.setRowHidden(row, not match)
+    table = self.table
+    for row in range(table.rowCount()):
+      items = (table.item(row, c) for c in range(3))
+      table.setRowHidden(
+          row, not any(i and query in i.text().lower() for i in items)
+      )
 
   def on_table_item_changed(self, item):
     cells = [self.table.item(item.row(), c) for c in range(3)]
@@ -728,27 +732,28 @@ class VocabApp(QWidget):
   def set_quiz_mode(self, mode):
     self.quiz_mode = mode
     self.quiz_label.setText(f"Current quiz: {QUIZ_MODES[mode]}")
-    is_free = (mode == 2)
-    self.choices_widget.setVisible(not is_free)
-    self.free_text_widget.setVisible(is_free)
+    # The quiz page is always rebuilt via load_quiz_question() when it is shown.
     if self.stack.currentIndex() == 0:
       self.load_quiz_question()
 
   def load_quiz_question(self):
     tags = tuple(self.active_tags)
-    placeholders = ",".join("?" for _ in tags) if tags else ""
-    where = f"WHERE tag IN ({placeholders})" if tags else ""
+    cond = f"tag IN ({','.join('?' * len(tags))})" if tags else "1"
+    is_free = self.quiz_mode == FREE_TEXT
 
-    count_query = f"SELECT COUNT(*) FROM vocabulary {where}"
-    count = self.conn.execute(count_query, tags).fetchone()[0]
+    # One query returns a random row plus the number of matching rows.
+    row = self.conn.execute(
+        "SELECT word, translation, COUNT(*) OVER () FROM vocabulary"
+        f" WHERE {cond} ORDER BY RANDOM() LIMIT 1",
+        tags,
+    ).fetchone()
 
     self.answer = None
-    is_free = (self.quiz_mode == 2)
-    if not count or (count < 4 and not is_free):
+    if row is None or (row[2] < 4 and not is_free):
       self.prompt_label.setText(
           "No vocabulary found for active tags!\n"
           "Please check 'Filter Tags' or add words."
-          if not count
+          if row is None
           else "Please add at least 4 words\n"
           "matching active tags to use choice modes."
       )
@@ -756,45 +761,37 @@ class VocabApp(QWidget):
       self.free_text_widget.hide()
       return
 
-    word, translation = self.conn.execute(
-        f"SELECT word, translation FROM vocabulary {where}"
-        " ORDER BY RANDOM() LIMIT 1",
-        tags,
-    ).fetchone()
-
-    if self.quiz_mode == 1:
-      self.prompt_label.setText(f"Find word for: {translation}")
-      self.answer = word
-    else:
-      self.prompt_label.setText(f"Translate: {word}")
-      self.answer = translation
-
+    word, translation, _ = row
+    reverse = self.quiz_mode == REVERSE
+    question, self.answer = (translation, word) if reverse else (word, translation)
+    self.prompt_label.setText(f"{'Find word for' if reverse else 'Translate'}: {question}")
     self.choices_widget.setVisible(not is_free)
     self.free_text_widget.setVisible(is_free)
 
     t = self.theme
-    normal = field_style(t["input"], t["fg"], f"1px solid {t['border']}")
+    normal = field_style(
+        t["input"], t["fg"], f"1px solid {t['border']}",
+        extra=INPUT_PAD if is_free else "",
+    )
     if is_free:
       self.free_input.clear()
       self.free_input.setEnabled(True)
-      self.free_input.setStyleSheet(
-          field_style(t["input"], t["fg"], f"1px solid {t['border']}", extra=INPUT_PAD)
-      )
+      self.free_input.setStyleSheet(normal)
       self.free_input.setFocus()
       return
 
-    col = "word" if self.quiz_mode == 1 else "translation"
+    col = "word" if reverse else "translation"
     wrong = self.conn.execute(
-        f"SELECT {col} FROM vocabulary {where} AND {col} != ?"
-        " GROUP BY {col} ORDER BY RANDOM() LIMIT 3".format(col=col),
+        f"SELECT {col} FROM vocabulary WHERE {cond} AND {col} != ?"
+        f" GROUP BY {col} ORDER BY RANDOM() LIMIT 3",
         (*tags, self.answer),
     ).fetchall()
     choices = [r[0] for r in wrong] + [self.answer]
     random.shuffle(choices)
-    for i, btn in enumerate(self.choice_buttons):
-      btn.setVisible(i < len(choices))
-      if i < len(choices):
-        btn.setText(choices[i])
+    for btn, text in zip_longest(self.choice_buttons, choices):
+      btn.setVisible(text is not None)
+      if text is not None:
+        btn.setText(text)
         btn.setEnabled(True)
         btn.setStyleSheet(normal)
 
@@ -802,9 +799,9 @@ class VocabApp(QWidget):
     for btn in self.choice_buttons:
       btn.setEnabled(False)
       if btn.text() == self.answer:
-        btn.setStyleSheet(field_style(GOOD, "white", "none", True))
+        btn.setStyleSheet(RIGHT_STYLE)
     if clicked.text() != self.answer:
-      clicked.setStyleSheet(field_style(BAD, "white", "none", True))
+      clicked.setStyleSheet(WRONG_STYLE)
     QTimer.singleShot(1200, self.load_quiz_question)
 
   def check_free_text_answer(self):
@@ -833,8 +830,9 @@ class VocabApp(QWidget):
     if not path:
       return
     try:
-      rows = self.conn.execute("SELECT word, translation, tag FROM vocabulary")
-      vocab = [dict(zip(("word", "translation", "tag"), r)) for r in rows]
+      fields = ("word", "translation", "tag")
+      rows = self.conn.execute(f"SELECT {', '.join(fields)} FROM vocabulary")
+      vocab = [dict(zip(fields, r)) for r in rows]
       with open(path, "w", encoding="utf-8") as f:
         json.dump(
             {"total_entries": len(vocab), "vocabulary": vocab},
