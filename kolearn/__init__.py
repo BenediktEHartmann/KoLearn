@@ -1,0 +1,1 @@
+"""KoLearn Korean vocabulary trainer."""
